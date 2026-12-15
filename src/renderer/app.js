@@ -74,6 +74,16 @@ function sanitize(html) {
   }
   return doc.body.innerHTML;
 }
+// Achievement list merged with unlock state.
+function achData(g) {
+  const a = g.ach || {};
+  const unlocked = a.unlocked || {};
+  const list = (a.list?.list || []).map((x) => ({ ...x, at: unlocked[x.name] || 0 }));
+  const total = list.length || g.meta?.achievements?.total || 0;
+  const got = list.length ? list.filter((x) => x.at).length : Object.keys(unlocked).length;
+  return { list, total, got, pct: total ? Math.round((got / total) * 100) : 0, source: a.list?.source, tracked: (a.sources || []).length > 0 };
+}
+let achFilter = 'all';
 const sorted = () => [...S.games].sort((a, b) => (a.meta?.name || a.name).localeCompare(b.meta?.name || b.name));
 const title = (g) => g.meta?.name || g.name;
 const byId = (id) => S.games.find((g) => g.id === id);
@@ -86,11 +96,15 @@ function route() {
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.route === name));
   const view = $('#view');
   const keep = view.dataset.page === h ? view.scrollTop : 0;
+  // Don't lose what someone is typing when the page refreshes in the background.
+  const typing = document.activeElement?.id && view.contains(document.activeElement)
+    ? { id: document.activeElement.id, value: document.activeElement.value } : null;
   if (name === 'game' && byId(id)) view.innerHTML = gamePage(byId(id));
   else if (name === 'settings') view.innerHTML = settingsPage();
   else view.innerHTML = libraryPage();
   view.dataset.page = h;
   view.scrollTop = keep;
+  if (typing) { const el = document.getElementById(typing.id); if (el) { el.value = typing.value; el.focus(); } }
   renderList();
 }
 window.addEventListener('hashchange', route);
@@ -148,7 +162,7 @@ function gamePage(g) {
   const m = g.meta || {};
   const sessions = g.play?.sessions || [];
   const avg = sessions.length ? g.play.total / sessions.length : 0;
-  const ach = m.achievements || { total: 0, highlighted: [] };
+  const A = achData(g);
   const year = (m.release || '').match(/\d{4}/)?.[0];
   const status = {
     loading: '<span class="spinner"></span>Fetching store info…',
@@ -178,11 +192,12 @@ function gamePage(g) {
       <div class="stat"><div class="stat-label">Playtime</div><div class="stat-value">${fmtTime(g.play?.total)}</div><div class="stat-note">${g.running ? 'Session in progress' : 'Tracked by Nook'}</div></div>
       <div class="stat"><div class="stat-label">Last played</div><div class="stat-value">${fmtAgo(g.play?.last)}</div><div class="stat-note">${g.play?.last ? new Date(g.play.last).toLocaleString() : '—'}</div></div>
       <div class="stat"><div class="stat-label">Sessions</div><div class="stat-value">${sessions.length}</div><div class="stat-note">${sessions.length ? `avg ${fmtTime(avg)}` : '—'}</div></div>
-      <div class="stat"><div class="stat-label">Achievements</div><div class="stat-value">${ach.total ? `0 / ${ach.total}` : '—'}</div>
-        <div class="bar"><i style="width:0%"></i></div><div class="stat-note">${ach.total ? 'Unlock tracking: next version' : 'None listed'}</div></div>
+      <div class="stat"><div class="stat-label">Achievements</div><div class="stat-value">${A.total ? `${A.got} / ${A.total}` : '—'}</div>
+        <div class="bar"><i style="width:${A.pct}%"></i></div><div class="stat-note">${!A.total ? 'None listed' : A.tracked ? `${A.pct}% complete` : 'No progress found yet'}</div></div>
     </div>
     <div class="cols">
       <div>
+        ${achSection(g, A)}
         ${m.screenshots?.length ? `<h2>Screenshots</h2><div class="shots">${m.screenshots.map((s) => `<img src="${esc(s.thumb)}" data-full="${esc(s.full)}" alt="" loading="lazy">`).join('')}</div>` : ''}
         ${m.about ? `<h2>About this game</h2><div class="about">${sanitize(m.about)}</div>` : ''}
       </div>
@@ -196,8 +211,6 @@ function gamePage(g) {
         </dl>
         ${m.genres?.length ? `<div class="chips" style="margin-top:12px">${m.genres.map((x) => `<span class="chip">${esc(x)}</span>`).join('')}</div>` : ''}
         </div>
-        ${ach.total ? `<div class="panel"><h2>Achievements</h2><div class="muted">${ach.total} achievements · ${ach.highlighted.length} shown</div>
-          <div class="ach-grid">${ach.highlighted.map((a) => `<img src="${esc(a.icon)}" title="${esc(a.name)}" alt="">`).join('')}</div></div>` : ''}
         <div class="panel"><h2>On this PC</h2><dl class="kv">
           <dt>Platform</dt><dd>${g.platform === 'pc' || !g.platform ? 'PC' : esc(g.platform)}</dd>
           <dt>Folder</dt><dd class="mono">${esc(g.folder)}</dd>
@@ -205,6 +218,43 @@ function gamePage(g) {
         </dl><button class="btn" style="margin-top:12px" data-act="pickExe" data-id="${g.id}">Change executable</button></div>
       </div>
     </div>
+  </div>`;
+}
+
+function achSection(g, A) {
+  if (!A.total) return '';
+  if (!A.list.length) {
+    return `<div class="section"><h2>Achievements</h2><div class="panel muted">${A.total} achievements. <span class="spinner"></span>Loading the list…</div></div>`;
+  }
+  const items = A.list
+    .slice()
+    .sort((a, b) => (b.at ? 1 : 0) - (a.at ? 1 : 0) || (b.at || 0) - (a.at || 0) || (b.percent ?? -1) - (a.percent ?? -1))
+    .filter((x) => achFilter === 'all' || (achFilter === 'got' ? x.at : !x.at));
+  const note = {
+    steam: '',
+    game: 'Names and icons from the game files.',
+    names: 'Add a Steam Web API key in Settings for full names, descriptions and icons.',
+  }[A.source] || '';
+  return `<div class="section">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap">
+      <h2 style="margin:0">Achievements <span class="muted" style="font-weight:400">${A.got} of ${A.total}</span></h2>
+      <div class="seg">
+        ${[['all', 'All'], ['got', 'Unlocked'], ['locked', 'Locked']].map(([k, l]) => `<button class="${achFilter === k ? 'on' : ''}" data-act="achFilter" data-f="${k}">${l}</button>`).join('')}
+        <button data-act="refreshAch" data-id="${g.id}" title="Check again">↻</button>
+      </div>
+    </div>
+    ${!A.tracked ? `<div class="panel muted" style="font-size:13px">No achievement progress found for this game yet. Unlocks appear here automatically once the game saves them.</div>` : ''}
+    ${note ? `<div class="muted" style="font-size:12px;margin:-4px 0 10px">${note}</div>` : ''}
+    <div class="ach-list">${items.map((x) => {
+      const secret = x.hidden && !x.at;
+      const icon = x.at ? x.icon : (x.iconGray || x.icon);
+      return `<div class="ach ${x.at ? 'got' : ''}">
+        ${icon && !secret ? `<img src="${esc(icon)}" alt="" loading="lazy">` : `<div class="ach-blank">${secret ? '?' : '★'}</div>`}
+        <div class="ach-text"><div class="ach-title">${esc(secret ? 'Hidden achievement' : x.title)}</div>
+          <div class="ach-desc">${esc(secret ? 'Keep playing to reveal it.' : x.desc || '')}</div></div>
+        <div class="ach-meta">${x.at ? (x.at > 1 ? new Date(x.at * 1000).toLocaleDateString() : 'Unlocked') : ''}${x.percent != null ? `<div>${x.percent}% of players</div>` : ''}</div>
+      </div>`;
+    }).join('') || '<div class="muted">Nothing here.</div>'}</div>
   </div>`;
 }
 
@@ -220,6 +270,31 @@ function settingsPage() {
       ${THEMES.map((t) => `<button class="theme ${S.settings.theme === t.id ? 'active' : ''}" data-act="theme" data-theme-id="${t.id}">
         <div class="swatch">${t.sw.map((c) => `<i style="background:${c}"></i>`).join('')}</div><div>${t.name}</div></button>`).join('')}
     </div></div>
+    <div class="section"><h2>Achievements</h2>
+      <div class="panel">
+        <div style="font-weight:600">Steam Web API key <span class="muted" style="font-weight:400">(optional)</span></div>
+        <div class="muted" style="font-size:13px;margin:4px 0 10px">Usually not needed: Nook gets achievement lists from Steam's public pages. A key is a backup for games where that doesn't work. It's free: sign in at
+          <a href="#" data-act="openKeyPage">steamcommunity.com/dev/apikey</a>, enter any domain name, and paste the key here. It's stored only on this PC.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input id="api-key" class="field" type="password" autocomplete="off" spellcheck="false" placeholder="${S.settings.hasSteamApiKey ? 'Key saved. Paste a new one to replace it.' : 'Paste your key'}">
+          <button class="btn" data-act="saveKey">Save</button>
+          ${S.settings.hasSteamApiKey ? '<button class="btn" data-act="clearKey">Remove</button>' : ''}
+        </div>
+      </div>
+      <div class="panel">
+        <div style="font-weight:600;margin-bottom:10px">In-game pop-up</div>
+        <label class="check"><input type="checkbox" data-act="ovEnabled" ${S.settings.overlay?.enabled !== false ? 'checked' : ''}> Show a pop-up when I unlock an achievement</label>
+        <label class="check"><input type="checkbox" data-act="ovSound" ${S.settings.overlay?.sound !== false ? 'checked' : ''}> Play a sound</label>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">
+          <span class="muted">Position</span>
+          <select class="field" data-act="ovPos" style="flex:none;width:auto">
+            ${[['bottom-right', 'Bottom right'], ['bottom-left', 'Bottom left'], ['top-right', 'Top right'], ['top-left', 'Top left']].map(([v, l]) => `<option value="${v}" ${S.settings.overlay?.position === v ? 'selected' : ''}>${l}</option>`).join('')}
+          </select>
+          <button class="btn" data-act="testOverlay">Show a test pop-up</button>
+        </div>
+        <div class="muted" style="font-size:12px;margin-top:10px">Shows over games in windowed or borderless mode. In exclusive fullscreen the game covers it, but the unlock is still recorded.</div>
+      </div>
+    </div>
     <div class="section"><h2>Emulation <span class="chip" style="margin-left:6px;font-weight:400">Coming soon</span></h2>
       <p class="muted" style="margin-top:-6px">Set up where your emulators and game files are. Scanning and launching these platforms comes in a later version.</p>
       <div class="emu-grid">${(S.platforms || []).map(emuCard).join('')}</div>
@@ -307,6 +382,16 @@ document.addEventListener('click', async (e) => {
     case 'openFolder': api.openFolder(id); break;
     case 'pickExe': apply(await api.pickExe(id)); break;
     case 'fix': fixModal(byId(id)); break;
+    case 'achFilter': achFilter = a.dataset.f; route(); break;
+    case 'refreshAch': apply(await api.refreshAch(id)); toast('Checked for new unlocks'); break;
+    case 'saveKey': {
+      const v = $('#api-key').value.trim();
+      if (!v) { toast('Paste a key first'); break; }
+      apply(await api.setApiKey(v)); toast('Key saved. Loading full achievement lists…'); break;
+    }
+    case 'clearKey': apply(await api.setApiKey('')); toast('Key removed'); break;
+    case 'openKeyPage': e.preventDefault(); window.open('https://steamcommunity.com/dev/apikey'); break;
+    case 'testOverlay': api.testOverlay(); break;
     case 'checkUpdates': apply(await api.checkUpdates()); break;
     case 'installUpdate': a.disabled = true; a.textContent = 'Restarting…'; api.installUpdate(); break;
     case 'setEmulator': apply(await api.setEmulator(a.dataset.platform)); break;
@@ -325,6 +410,12 @@ document.addEventListener('click', async (e) => {
       break;
     }
   }
+});
+document.addEventListener('change', async (e) => {
+  const act = e.target.dataset?.act;
+  if (act === 'ovEnabled') apply(await api.setOverlay({ enabled: e.target.checked }));
+  if (act === 'ovSound') apply(await api.setOverlay({ sound: e.target.checked }));
+  if (act === 'ovPos') apply(await api.setOverlay({ position: e.target.value }));
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') $('#modal-root').innerHTML = '';

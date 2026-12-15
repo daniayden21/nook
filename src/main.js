@@ -5,6 +5,11 @@ const { spawn, execFile } = require('child_process');
 const lib = require('./library');
 const platforms = require('./platforms');
 const updater = require('./updater');
+const ach = require('./achievements');
+const overlay = require('./overlay');
+
+// The unlock pop-up plays a short chime without any click first.
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 // Test hooks: isolated data folder, auto-added library folder, screenshot-and-quit.
 if (process.env.NOOK_DATA) app.setPath('userData', process.env.NOOK_DATA);
@@ -16,6 +21,9 @@ let win = null;
 
 function load() {
   try { state = { ...state, ...JSON.parse(fs.readFileSync(DATA_FILE(), 'utf8')) }; } catch {}
+  const s = state.settings;
+  if (typeof s.steamApiKey !== 'string') s.steamApiKey = '';
+  s.overlay = { enabled: true, sound: true, position: 'bottom-right', ...(s.overlay || {}) };
 }
 let saveTimer = null;
 function save() {
@@ -40,7 +48,10 @@ function publicState() {
     emulators: (p.emulators || []).map((e) => e.name), extensions: p.romExtensions || [],
     config: emu(p.id),
   }));
-  return { settings: state.settings, games, platforms: plats, version: app.getVersion(), update: updater.get() };
+  // The API key never leaves the main process; the UI only learns whether one is set.
+  const { steamApiKey, ...settings } = state.settings;
+  settings.hasSteamApiKey = !!steamApiKey;
+  return { settings, games, platforms: plats, version: app.getVersion(), update: updater.get() };
 }
 function emu(id) {
   state.settings.emulation = state.settings.emulation || {};
@@ -59,6 +70,7 @@ function rescan() {
   for (const g of Object.values(state.games)) {
     const needsArt = g.metaStatus === 'ok' && g.meta && g.meta.assets === undefined; // info saved by v0.1
     if (!g.missing && (g.metaStatus === 'pending' || g.metaStatus === 'error' || needsArt)) queueMeta(g.id);
+    else if (!g.missing && g.appId) { refreshUnlocks(g.id); queueAchList(g.id); }
   }
 }
 function queueMeta(id) {
@@ -72,6 +84,7 @@ function queueMeta(id) {
       g.appId = appId;
       g.meta = meta;
       g.metaStatus = meta ? 'ok' : 'notfound';
+      if (appId) { refreshUnlocks(id); queueAchList(id); }
     } catch (e) {
       g.metaStatus = 'error';
       g.metaError = String(e.message || e);
@@ -81,6 +94,72 @@ function queueMeta(id) {
     await new Promise((r) => setTimeout(r, 350)); // be gentle with the store
   });
 }
+
+// ---------- achievements ----------
+const LIST_MAX_AGE = 7 * 24 * 3600 * 1000;
+let achQueue = Promise.resolve();
+const ensureAch = (g) => (g.ach = g.ach || { appId: g.appId, list: null, unlocked: {}, sources: [] });
+
+// Load (or refresh) a game's achievement list: names, descriptions, icons, rarity.
+function queueAchList(id, force = false) {
+  achQueue = achQueue.then(async () => {
+    const g = state.games[id];
+    if (!g?.appId) return;
+    const a = ensureAch(g);
+    const keyTag = state.settings.steamApiKey ? 'key' : 'nokey';
+    const l = a.list;
+    if (!force && l && l.appId === g.appId && l.keyTag === keyTag && Date.now() - l.fetchedAt < LIST_MAX_AGE) return;
+    try {
+      const s = await ach.loadSchema(g.appId, g.folder, state.settings.steamApiKey);
+      a.list = { ...s, appId: g.appId, keyTag };
+      save();
+      push();
+    } catch {}
+  });
+}
+
+// Read unlock files; returns achievements that are new since last time.
+function refreshUnlocks(id, { announce = false } = {}) {
+  const g = state.games[id];
+  if (!g?.appId) return [];
+  const a = ensureAch(g);
+  if (a.appId !== g.appId) { a.appId = g.appId; a.unlocked = {}; a.list = null; } // game re-matched
+  const { unlocks, sources } = ach.readUnlocks(g.appId, g.folder);
+  a.sources = sources;
+  const fresh = [];
+  for (const [name, t] of unlocks) {
+    if (!(name in a.unlocked)) { a.unlocked[name] = t; fresh.push({ name, t }); }
+  }
+  if (fresh.length) {
+    save();
+    push();
+    if (announce) announce_(g, fresh);
+  }
+  return fresh;
+}
+
+function announce_(g, fresh) {
+  const o = state.settings.overlay;
+  if (process.env.NOOK_LOG_ACH) console.log('UNLOCK', Date.now(), g.folderName, fresh.map((f) => f.name).join(','));
+  if (!o.enabled) return;
+  const now = Date.now() / 1000;
+  for (const { name, t } of fresh) {
+    if (t > 1 && now - t > 600) continue; // older unlocks found late: record, don't pop up
+    const info = g.ach?.list?.list?.find((x) => x.name === name);
+    overlay.show({
+      title: info?.title || name,
+      desc: info?.desc || g.meta?.name || g.name,
+      icon: info?.icon || null,
+      percent: info?.percent ?? null,
+      game: g.meta?.name || g.name,
+      theme: state.settings.theme,
+      sound: o.sound,
+      position: o.position,
+    });
+  }
+}
+
+const watcher = new ach.Watcher((id) => refreshUnlocks(id, { announce: true }));
 
 // ---------- launching + playtime ----------
 const running = new Map(); // id -> { start, lastSeen }
@@ -101,6 +180,8 @@ function endSession(id) {
   running.delete(id);
   const g = state.games[id];
   if (!r || !g) return;
+  refreshUnlocks(id, { announce: true }); // catch anything written right as the game closed
+  watcher.unwatch(id);
   const seconds = Math.max(0, Math.round((r.lastSeen - r.start) / 1000));
   if (seconds >= 5) {
     g.play.total += seconds;
@@ -144,6 +225,10 @@ async function launch(id) {
   const now = Date.now();
   running.set(id, { start: now, lastSeen: now });
   if (!pollTimer) pollTimer = setInterval(poll, 10000);
+  if (g.appId) {
+    refreshUnlocks(id); // baseline: what was already unlocked before this session
+    watcher.watch(id, g.appId, g.folder);
+  }
   push();
   return { ok: true };
 }
@@ -161,6 +246,13 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'), { hash: process.env.NOOK_ROUTE || '' });
+  // Links open in the normal browser, never inside Nook.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  // Coming back to Nook: pick up unlocks from games played outside it.
+  win.on('focus', () => { for (const g of Object.values(state.games)) if (g.appId && !g.missing) refreshUnlocks(g.id); });
 
   if (process.env.NOOK_SHOT) {
     win.webContents.once('did-finish-load', () => {
@@ -238,6 +330,28 @@ ipcMain.handle('clearEmulation', (_e, platformId) => {
   return publicState();
 });
 
+// Achievements + pop-up settings
+ipcMain.handle('setApiKey', (_e, key) => {
+  state.settings.steamApiKey = String(key || '').trim().replace(/[^A-Za-z0-9]/g, '');
+  save();
+  for (const g of Object.values(state.games)) if (g.appId && !g.missing) queueAchList(g.id, true);
+  return publicState();
+});
+ipcMain.handle('setOverlay', (_e, patch) => {
+  const o = state.settings.overlay;
+  if (typeof patch?.enabled === 'boolean') o.enabled = patch.enabled;
+  if (typeof patch?.sound === 'boolean') o.sound = patch.sound;
+  if (['bottom-right', 'bottom-left', 'top-right', 'top-left'].includes(patch?.position)) o.position = patch.position;
+  save();
+  return publicState();
+});
+ipcMain.handle('testOverlay', () => {
+  const o = state.settings.overlay;
+  overlay.show({ kind: 'test', title: 'Into the Deep', desc: 'This is how unlocks will look in-game.', theme: state.settings.theme, sound: o.sound, position: o.position });
+});
+ipcMain.handle('refreshAch', (_e, id) => { refreshUnlocks(id); queueAchList(id, true); return publicState(); });
+ipcMain.on('overlay-idle', () => overlay.hide());
+
 ipcMain.handle('checkUpdates', () => { updater.check(); return publicState(); });
 ipcMain.handle('installUpdate', () => {
   for (const id of [...running.keys()]) endSession(id);
@@ -271,6 +385,10 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   for (const id of [...running.keys()]) endSession(id);
+  watcher.closeAll();
+  overlay.destroy();
   saveNow();
 });
 app.on('window-all-closed', () => app.quit());
+// The pop-up window must not keep Nook alive once the main window is closed.
+app.on('browser-window-created', (_e, w) => w.on('closed', () => { if (w === win) app.quit(); }));

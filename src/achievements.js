@@ -1,0 +1,240 @@
+// Achievements: the list (from Steam or the game's own files) and unlock progress
+// (from the achievement files games write on this PC), watched live while playing.
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+
+const APPDATA = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+const LOCALAPPDATA = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+const PUBLIC_DOCS = path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Documents');
+const UA = { 'User-Agent': 'Nook-Launcher' };
+
+// ---------- where unlock files live ----------
+// Each entry: a file path for this appId, and the format it's written in.
+function unlockFiles(appId, gameFolder) {
+  const id = String(appId);
+  const list = [
+    { file: path.join(APPDATA, 'Goldberg SteamEmu Saves', id, 'achievements.json'), fmt: 'json' },
+    { file: path.join(APPDATA, 'GSE Saves', id, 'achievements.json'), fmt: 'json' },
+    { file: path.join(APPDATA, 'EMPRESS', id, 'remote', id, 'achievements.json'), fmt: 'json' },
+    { file: path.join(APPDATA, 'EMPRESS', id, 'achievements.json'), fmt: 'json' },
+    { file: path.join(PUBLIC_DOCS, 'Steam', 'CODEX', id, 'achievements.ini'), fmt: 'ini' },
+    { file: path.join(APPDATA, 'Steam', 'CODEX', id, 'achievements.ini'), fmt: 'ini' },
+    { file: path.join(PUBLIC_DOCS, 'Steam', 'RUNE', id, 'achievements.ini'), fmt: 'ini' },
+    { file: path.join(PUBLIC_DOCS, 'OnlineFix', id, 'Stats', 'Achievements.ini'), fmt: 'ini' },
+    { file: path.join(LOCALAPPDATA, 'anadius', 'LSX emu', id, 'achievements.ini'), fmt: 'ini' },
+  ];
+  // Portable saves kept next to the game.
+  if (gameFolder) {
+    for (const rel of ['steam_settings/saves', 'steam_settings/save', 'saves']) {
+      list.push({ file: path.join(gameFolder, rel, id, 'achievements.json'), fmt: 'json' });
+    }
+  }
+  return list;
+}
+
+const toSec = (v) => {
+  const n = Number(v);
+  if (!n || !isFinite(n)) return 0;
+  return n > 1e12 ? Math.round(n / 1000) : Math.round(n); // ms → s
+};
+
+function parseJson(text) {
+  const out = new Map();
+  const data = JSON.parse(text);
+  if (Array.isArray(data)) { // some write an array of { name, earned, earned_time }
+    for (const a of data) if (a?.name && (a.earned || a.achieved)) out.set(a.name, toSec(a.earned_time || a.unlock_time) || 1);
+    return out;
+  }
+  for (const [name, v] of Object.entries(data || {})) {
+    if (v && typeof v === 'object' && (v.earned === true || v.earned === 1 || v.achieved === true || v.achieved === 1)) {
+      out.set(name, toSec(v.earned_time ?? v.unlock_time ?? v.time) || 1);
+    }
+  }
+  return out;
+}
+
+function parseIni(text) {
+  const out = new Map();
+  let section = null;
+  let fields = {};
+  const flush = () => {
+    if (!section) return;
+    const achieved = ['achieved', 'state', 'unlocked'].some((k) => /^(1|true)$/i.test(String(fields[k] ?? '').trim()));
+    if (achieved) out.set(section, toSec(fields.unlocktime ?? fields.time ?? fields.timestamp) || 1);
+  };
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith(';') || line.startsWith('#')) continue;
+    const s = line.match(/^\[(.+)\]$/);
+    if (s) { flush(); section = /^(steamachievements|stats|achievements)$/i.test(s[1]) ? null : s[1]; fields = {}; continue; }
+    const kv = line.match(/^([^=]+)=(.*)$/);
+    if (kv && section) fields[kv[1].trim().toLowerCase()] = kv[2].trim();
+  }
+  flush();
+  return out;
+}
+
+// All unlocks for a game, merged from every place that has them: Map apiName → unix seconds.
+function readUnlocks(appId, gameFolder) {
+  const merged = new Map();
+  const sources = [];
+  for (const { file, fmt } of unlockFiles(appId, gameFolder)) {
+    let text;
+    try { text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''); } catch { continue; }
+    try {
+      const m = fmt === 'json' ? parseJson(text) : parseIni(text);
+      sources.push(file);
+      for (const [k, t] of m) if (!merged.has(k) || (t && t < merged.get(k))) merged.set(k, t);
+    } catch {}
+  }
+  return { unlocks: merged, sources };
+}
+
+// ---------- the achievement list ----------
+function findLocalSchema(gameFolder) {
+  const stack = [{ dir: gameFolder, depth: 0 }];
+  while (stack.length) {
+    const { dir, depth } = stack.pop();
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    for (const e of entries) {
+      if (!e.isDirectory()) continue;
+      const full = path.join(dir, e.name);
+      if (/^steam_settings$/i.test(e.name)) {
+        const f = path.join(full, 'achievements.json');
+        if (fs.existsSync(f)) return f;
+      } else if (depth < 3 && !/^(_commonredist|redist|directx|engine)$/i.test(e.name)) {
+        stack.push({ dir: full, depth: depth + 1 });
+      }
+    }
+  }
+  return null;
+}
+
+function localIcon(base, icon) {
+  if (!icon) return null;
+  if (/^https?:/i.test(icon)) return icon;
+  const p = path.join(base, icon);
+  return fs.existsSync(p) ? 'file:///' + p.replace(/\\/g, '/') : null;
+}
+
+async function fetchJson(url) {
+  const r = await fetch(url, { headers: UA });
+  if (!r.ok) throw new Error(`${r.status}`);
+  return r.json();
+}
+
+// Steam's public achievement page carries the full list (internal name, title,
+// description, hidden flag, icons) as embedded data. No account or key needed.
+async function fromCommunityPage(appId) {
+  const r = await fetch(`https://steamcommunity.com/stats/${appId}/achievements/?l=english`, { headers: { ...UA, 'Accept-Language': 'en' } });
+  if (!r.ok) return null;
+  const html = await r.text();
+  const re = /\\"api_name\\":\\"(.*?)\\",\\"name\\":\\"(.*?)\\",\\"description\\":\\"(.*?)\\",\\"hidden\\":(true|false).*?\\"icon_achieved\\":\\"(.*?)\\",\\"icon_unachieved\\":\\"(.*?)\\"/g;
+  const unescape = (s) => {
+    try {
+      const once = JSON.parse(`"${s}"`); // the data is a JSON string inside a JSON string
+      try { return JSON.parse(`"${once.replace(/(?<!\\)"/g, '\\"')}"`); } catch { return once; }
+    } catch { return s; }
+  };
+  const icon = (h) => (h ? `https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/${appId}/${unescape(h)}` : null);
+  const seen = new Set();
+  const list = [];
+  for (const m of html.matchAll(re)) {
+    const name = unescape(m[1]);
+    if (seen.has(name)) continue;
+    seen.add(name);
+    list.push({ name, title: unescape(m[2]) || name, desc: unescape(m[3]), hidden: m[4] === 'true', icon: icon(m[5]), iconGray: icon(m[6]) });
+  }
+  return list.length ? list : null;
+}
+
+// Returns { source, list: [{ name, title, desc, icon, iconGray, hidden, percent }] }
+async function loadSchema(appId, gameFolder, apiKey) {
+  let list = null;
+  let source = null;
+
+  try {
+    list = await fromCommunityPage(appId);
+    if (list) source = 'steam';
+  } catch {}
+
+  if (!list && apiKey) {
+    try {
+      const j = await fetchJson(`https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/?key=${encodeURIComponent(apiKey)}&appid=${appId}&l=english`);
+      const a = j?.game?.availableGameStats?.achievements;
+      if (a?.length) {
+        source = 'steam';
+        list = a.map((x) => ({ name: x.name, title: x.displayName || x.name, desc: x.description || '', icon: x.icon, iconGray: x.icongray, hidden: !!x.hidden }));
+      }
+    } catch {}
+  }
+
+  if (!list && gameFolder) {
+    const file = findLocalSchema(gameFolder);
+    if (file) {
+      try {
+        const base = path.dirname(file);
+        const a = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+        if (Array.isArray(a) && a.length) {
+          source = 'game';
+          list = a.map((x) => ({
+            name: x.name, title: x.displayName?.english || x.displayName || x.name,
+            desc: x.description?.english || x.description || '',
+            icon: localIcon(base, x.icon), iconGray: localIcon(base, x.icon_gray || x.icongray), hidden: String(x.hidden) === '1' || x.hidden === true,
+          }));
+        }
+      } catch {}
+    }
+  }
+
+  // Rarity for everything (no key needed); also the fallback list of names.
+  let percents = [];
+  try {
+    const j = await fetchJson(`https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/?gameid=${appId}`);
+    percents = j?.achievementpercentages?.achievements || [];
+  } catch {}
+  const pct = new Map(percents.map((p) => [p.name, Number(p.percent)]));
+
+  if (!list && percents.length) {
+    source = 'names';
+    const pretty = (n) => n.replace(/^(ACH|ACHIEVEMENT|NEW_ACHIEVEMENT)_?/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ')
+      .toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).trim() || n;
+    list = percents.map((p) => ({ name: p.name, title: pretty(p.name), desc: '', icon: null, iconGray: null, hidden: false }));
+  }
+  if (!list) return { source: 'none', list: [], fetchedAt: Date.now() };
+  for (const a of list) a.percent = pct.has(a.name) ? Math.round(pct.get(a.name) * 10) / 10 : null;
+  return { source, list, fetchedAt: Date.now() };
+}
+
+// ---------- live watching ----------
+// Watches the unlock files' folders; calls onChange(appId) shortly after any write.
+class Watcher {
+  constructor(onChange) { this.onChange = onChange; this.watchers = new Map(); this.timers = new Map(); }
+  watch(key, appId, gameFolder) {
+    this.unwatch(key);
+    const handles = [];
+    const dirs = new Set(unlockFiles(appId, gameFolder).map((f) => path.dirname(f.file)));
+    for (const dir of dirs) {
+      if (!fs.existsSync(dir)) continue; // not created yet: the check below catches it
+      try { handles.push(fs.watch(dir, () => this.bump(key))); } catch {}
+    }
+    // Safety net for folders created mid-game and writers that watchers miss.
+    const t = setInterval(() => this.bump(key), 1500);
+    handles.push({ close: () => clearInterval(t) });
+    this.watchers.set(key, handles);
+  }
+  bump(key) {
+    clearTimeout(this.timers.get(key));
+    this.timers.set(key, setTimeout(() => this.onChange(key), 150));
+  }
+  unwatch(key) {
+    for (const h of this.watchers.get(key) || []) { try { h.close(); } catch {} }
+    this.watchers.delete(key);
+    clearTimeout(this.timers.get(key));
+  }
+  closeAll() { for (const k of [...this.watchers.keys()]) this.unwatch(k); }
+}
+
+module.exports = { readUnlocks, loadSchema, unlockFiles, Watcher, parseIni, parseJson };

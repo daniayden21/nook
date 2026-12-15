@@ -150,6 +150,29 @@ h2 { font-size: 15px; margin: 0 0 14px; font-weight: 600; }
   background: var(--surface-2); border: 1px solid var(--accent); border-radius: 10px; font-size: 13px; }
 .btn:disabled { opacity: .5; cursor: default; }
 
+/* achievements */
+.seg { display: inline-flex; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 3px; gap: 2px; }
+.seg button { background: none; border: 0; padding: 5px 12px; border-radius: 6px; color: var(--muted); font-size: 13px; }
+.seg button:hover { color: var(--text); }
+.seg button.on { background: var(--surface-2); color: var(--text); font-weight: 600; }
+.ach-list { display: grid; gap: 8px; margin-bottom: 30px; }
+.ach { display: flex; align-items: center; gap: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px 10px 10px; }
+.ach img, .ach-blank { width: 48px; height: 48px; border-radius: 8px; flex: none; object-fit: cover; background: var(--surface-2); }
+.ach-blank { display: grid; place-items: center; color: var(--muted); font-size: 20px; }
+.ach:not(.got) img { filter: grayscale(1); opacity: .5; }
+.ach.got { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+.ach-text { flex: 1; min-width: 0; }
+.ach-title { font-weight: 600; }
+.ach:not(.got) .ach-title { color: color-mix(in srgb, var(--text) 75%, var(--muted)); }
+.ach-desc { color: var(--muted); font-size: 13px; margin-top: 1px; }
+.ach-meta { text-align: right; font-size: 12px; color: var(--muted); flex: none; }
+.ach.got .ach-meta { color: var(--good); }
+.ach.got .ach-meta div { color: var(--muted); }
+.field { background: var(--bg); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 8px 10px; outline: none; flex: 1; min-width: 220px; font: inherit; }
+.field:focus { border-color: var(--accent); }
+.check { display: flex; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer; }
+.check input { accent-color: var(--accent); width: 16px; height: 16px; }
+
 /* empty state */
 .empty { margin: 12vh auto 0; max-width: 440px; text-align: center; }
 .empty p { color: var(--muted); line-height: 1.6; margin: 10px 0 22px; }

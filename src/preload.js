@@ -16,5 +16,9 @@ contextBridge.exposeInMainWorld('nook', {
   clearEmulation: (p) => ipcRenderer.invoke('clearEmulation', p),
   checkUpdates: () => ipcRenderer.invoke('checkUpdates'),
   installUpdate: () => ipcRenderer.invoke('installUpdate'),
+  setApiKey: (k) => ipcRenderer.invoke('setApiKey', k),
+  setOverlay: (p) => ipcRenderer.invoke('setOverlay', p),
+  testOverlay: () => ipcRenderer.invoke('testOverlay'),
+  refreshAch: (id) => ipcRenderer.invoke('refreshAch', id),
   onState: (cb) => ipcRenderer.on('state', (_e, s) => cb(s)),
 });
