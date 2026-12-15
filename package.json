@@ -1,7 +1,7 @@
 {
   "name": "nook-launcher",
   "productName": "Nook",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "A calm, simple launcher for the games in your own folders.",
   "main": "src/main.js",
   "author": "daniayden21",

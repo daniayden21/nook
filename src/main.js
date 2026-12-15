@@ -358,6 +358,11 @@ function createWindow() {
 }
 
 ipcMain.handle('getState', () => publicState());
+// Release notes ship inside the app (src/release-notes/vX.Y.Z.md) for the "What's new" pop-up.
+ipcMain.handle('whatsNew', (_e, v) => {
+  if (!/^\d+\.\d+\.\d+$/.test(String(v))) return '';
+  try { return fs.readFileSync(path.join(__dirname, 'release-notes', `v${v}.md`), 'utf8'); } catch { return ''; }
+});
 ipcMain.handle('addFolder', async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Choose a folder that contains your games', properties: ['openDirectory'] });
   if (r.canceled || !r.filePaths[0]) return publicState();

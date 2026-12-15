@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('nook', {
   openFolder: (id) => ipcRenderer.invoke('openFolder', id),
   setMatch: (id, q) => ipcRenderer.invoke('setMatch', id, q),
   forgetGame: (id) => ipcRenderer.invoke('forgetGame', id),
+  whatsNew: (v) => ipcRenderer.invoke('whatsNew', v),
   pickExe: (id) => ipcRenderer.invoke('pickExe', id),
   setEmulator: (p) => ipcRenderer.invoke('setEmulator', p),
   addRomFolder: (p) => ipcRenderer.invoke('addRomFolder', p),

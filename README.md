@@ -151,7 +151,7 @@ npm run release -- 0.5.3
 Releases are built by GitHub Actions from the code in this repository ([`.github/workflows/release.yml`](.github/workflows/release.yml)), so every installer can be traced back to the exact source it came from.
 
 1. Set `"version"` in `package.json` (for example `0.5.3`).
-2. Write the release notes in `.github/release-notes/v0.5.3.md`.
+2. Write the release notes in `src/release-notes/v0.5.3.md`.
 3. Commit, then push a tag: `git tag v0.5.3 && git push origin main v0.5.3`.
 
 GitHub builds the installer and publishes the release with `Nook-Setup-0.5.3.exe`, its `.blockmap`, `latest.yml` (for the in-app updater) and `SHA256SUMS.txt`. Installed copies of Nook pick it up automatically.

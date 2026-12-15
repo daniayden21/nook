@@ -357,3 +357,23 @@ a:hover { color: var(--accent-2); }
 .grid.gone .card:hover .cover img { filter: grayscale(.3) brightness(.9); }
 .cover .badge.off { color: var(--muted); border-color: color-mix(in srgb, var(--muted) 50%, transparent); }
 .cover .badge.off::before { background: var(--muted); box-shadow: none; }
+
+/* first-run tour + what's new */
+.modal.tour, .modal.news { width: min(560px, 92vw); padding: 28px; position: relative; overflow: hidden; }
+.modal.tour::before, .modal.news::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 140px; pointer-events: none;
+  background: radial-gradient(90% 100% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%); }
+.tour-icon { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; margin-bottom: 18px; color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  box-shadow: 0 10px 30px -12px var(--accent); animation: pop .35s var(--ease) both; }
+.tour-icon svg { width: 28px; height: 28px; }
+.tour h1, .tour p { animation: rise .35s var(--ease) both; }
+.tour-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tour-dots { display: flex; gap: 6px; }
+.tour-dots button { width: 8px; height: 8px; padding: 0; border-radius: 8px; border: 0; background: var(--line); transition: width .25s var(--ease), background .2s; }
+.tour-dots button.on { width: 22px; background: var(--grad); box-shadow: 0 0 10px var(--accent); }
+.news-body { max-height: 52vh; overflow-y: auto; line-height: 1.6; color: color-mix(in srgb, var(--text) 88%, var(--muted)); padding-right: 4px; }
+.news-body h3 { font-family: var(--font-mono); font-size: 11px; letter-spacing: 1.3px; text-transform: uppercase; color: var(--accent); margin: 16px 0 6px; font-weight: 600; }
+.news-body p { margin: 0 0 10px; }
+.news-body ul { margin: 0 0 10px; padding-left: 18px; }
+.news-body li { margin-bottom: 6px; }
+.news-body li::marker { color: var(--accent); }

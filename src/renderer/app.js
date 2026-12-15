@@ -653,6 +653,8 @@ function settingsPage() {
     <div class="section"><h2>About</h2><p class="muted">Nook ${esc(S.version || '')} · Game info and artwork come from the public Steam store. Playtime is measured by Nook while a game's process is running.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
         <a class="btn primary" style="text-decoration:none" href="https://ko-fi.com/daniayden21" target="_blank">Support Nook on Ko-fi</a>
+        <button class="btn" data-act="showNews">What's new</button>
+        <button class="btn" data-act="showTour">Show the tour again</button>
         <a class="btn" style="text-decoration:none;color:var(--text)" href="https://github.com/daniayden21/nook/blob/main/ROADMAP.md" target="_blank">Roadmap</a>
         <a class="btn" style="text-decoration:none;color:var(--text)" href="https://github.com/daniayden21/nook/issues/new/choose" target="_blank">Report a bug</a>
       </div></div>
@@ -729,6 +731,13 @@ document.addEventListener('click', async (e) => {
     case 'openFolder': api.openFolder(id); break;
     case 'pickExe': apply(await api.pickExe(id)); break;
     case 'fix': fixModal(byId(id)); break;
+    case 'tourNext': tourStep(tour.i + 1); break;
+    case 'tourBack': tourStep(tour.i - 1); break;
+    case 'tourGo': tourStep(Number(a.dataset.i)); break;
+    case 'tourDone': endTour(); break;
+    case 'tourFolder': apply(await api.addFolder()); tourStep(tour.i + (S.settings.folders?.length ? 1 : 0)); break;
+    case 'showTour': startTour(); break;
+    case 'showNews': showNews(S.version, true); break;
     case 'forget': {
       if (!a.dataset.sure) { a.dataset.sure = '1'; a.textContent = 'Click again to remove'; setTimeout(() => { if (a.isConnected) { delete a.dataset.sure; a.textContent = 'Remove from library'; } }, 4000); break; }
       apply(await api.forgetGame(id)); location.hash = 'library'; toast('Removed from your library'); break;
@@ -796,7 +805,7 @@ document.addEventListener('change', async (e) => {
   if (act === 'ovPos') apply(await api.setOverlay({ position: e.target.value }));
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') $('#modal-root').innerHTML = '';
+  if (e.key === 'Escape') { if ($('.modal.tour')) endTour(); else $('#modal-root').innerHTML = ''; }
   if (e.key === 'Enter' && e.target.id === 'match-input') $('[data-act="applyMatch"]').click();
 });
 
@@ -804,13 +813,89 @@ function apply(state) {
   if (!state) return;
   S = state;
   document.documentElement.dataset.theme = S.settings.theme || 'midnight';
-  if ($('#modal-root').innerHTML && !$('#match-input') && !$('.lightbox')) $('#modal-root').innerHTML = '';
+  if ($('#modal-root').innerHTML && !$('#match-input') && !$('.lightbox') && !$('.modal.keep')) $('#modal-root').innerHTML = '';
   // On the Performance tab, don't rebuild the page under someone who is editing.
   if (onPerfTab() && document.activeElement && $('#view').contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) { renderList(); refreshPerfBits(); return; }
   route();
 }
 const onPerfTab = () => /^#game\/[^/]+\/(performance|experimental)$/.test(location.hash);
 api.onState(apply);
-api.getState().then(apply);
+api.getState().then((st) => { apply(st); welcome(); });
+
+// ---------- first run tour + what's new ----------
+// First start: a short tour. After an update: what changed. Remembered per PC.
+function welcome() {
+  const seen = localStorage.getItem('nook.seenVersion');
+  const isNew = !seen && !S.settings.folders?.length && !S.games.length;
+  if (isNew) startTour();
+  else if (seen !== S.version) showNews(S.version);
+}
+
+const TOUR = [
+  { icon: '<path d="M6 21V11a6 6 0 0 1 12 0v10" stroke-width="2.6"/>', title: 'Welcome to Nook',
+    text: 'Your own Steam, minus the store. Nook turns the games on your PC into one library, with covers, playtime, achievements and settings. This takes a minute.' },
+  { icon: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13h6"/>', title: 'Add your games folder',
+    text: 'Pick the folder where your games are installed, like <code>C:\\Games</code>. Every folder inside it becomes a game. Nook finds the right .exe and fetches the cover art and details by itself.', folder: true },
+  { icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', title: 'Press Play, Nook keeps track',
+    text: 'Start games from Nook and your playtime is counted from launch until you quit. Uninstalled games stay in your library with their hours, and come back when you reinstall them.' },
+  { icon: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>', title: 'Achievements, even outside Steam',
+    text: 'Each game shows its full achievement list. Unlock one while playing and a pop-up appears in the corner. Works with Goldberg / GSE, CODEX, RUNE, EMPRESS, OnlineFix and more.' },
+  { icon: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>', title: 'Tune before you play',
+    text: 'Open a game and go to <b>Performance</b> to change resolution, display mode, FPS limit and quality, the same options as the game\'s own menu, without starting it.' },
+  { icon: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>', title: 'That\'s it',
+    text: 'Nook updates itself and shows what\'s new after each update. Found a bug or have an idea? <b>Settings → About</b> has links to report it. Have fun!' },
+];
+const tour = { i: 0 };
+function startTour() { tour.i = 0; tourStep(0); }
+function tourStep(i) {
+  tour.i = Math.max(0, Math.min(TOUR.length - 1, i));
+  const t = TOUR[tour.i], last = tour.i === TOUR.length - 1;
+  $('#modal-root').innerHTML = `<div class="modal-back"><div class="modal keep tour">
+    <div class="tour-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${t.icon}</svg></div>
+    <div class="eyebrow">Step ${tour.i + 1} of ${TOUR.length}</div>
+    <h1 style="font-size:24px;margin:2px 0 10px">${t.title}</h1>
+    <p class="muted" style="line-height:1.65;margin:0 0 22px">${t.text}</p>
+    <div class="tour-foot">
+      <div class="tour-dots">${TOUR.map((_, k) => `<button class="${k === tour.i ? 'on' : ''}" data-act="tourGo" data-i="${k}" aria-label="Step ${k + 1}"></button>`).join('')}</div>
+      <div class="modal-actions" style="margin:0">
+        ${last ? '' : '<button class="btn" data-act="tourDone">Skip</button>'}
+        ${tour.i ? '<button class="btn" data-act="tourBack">Back</button>' : ''}
+        ${t.folder && !S.settings.folders?.length ? '<button class="btn" data-act="tourNext">Later</button><button class="btn primary" data-act="tourFolder">Choose folder</button>'
+          : `<button class="btn primary" data-act="${last ? 'tourDone' : 'tourNext'}">${last ? 'Start' : 'Next'}</button>`}
+      </div>
+    </div></div></div>`;
+}
+function endTour() { localStorage.setItem('nook.seenVersion', S.version || ''); $('#modal-root').innerHTML = ''; }
+
+// Tiny Markdown for release notes: headings, bold, code, links and lists.
+function md(src) {
+  const inline = (x) => esc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<i>$1</i>').replace(/`(.+?)`/g, '<code>$1</code>')
+    .replace(/\[(.+?)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank">$1</a>').replace(/\s\(#\d+\)/g, '');
+  let out = '', list = false;
+  for (const raw of String(src).split(/\r?\n/)) {
+    const line = raw.trimEnd();
+    const li = line.match(/^\s*[-*]\s+(.*)$/);
+    if (li) { if (!list) { out += '<ul>'; list = true; } out += `<li>${inline(li[1])}</li>`; continue; }
+    if (list) { out += '</ul>'; list = false; }
+    if (!line.trim()) continue;
+    const h = line.match(/^#{1,6}\s+(.*)$/);
+    out += h ? `<h3>${inline(h[1])}</h3>` : `<p>${inline(line)}</p>`;
+  }
+  return out + (list ? '</ul>' : '');
+}
+async function showNews(v, manual = false) {
+  const text = await api.whatsNew(v);
+  localStorage.setItem('nook.seenVersion', v || '');
+  if (!text) { if (manual) toast('No notes for this version'); return; }
+  const body = md(text.replace(/^#{1,6}\s+Nook [\d.]+\s*\n/, ''));
+  $('#modal-root').innerHTML = `<div class="modal-back" data-act="closeModal"><div class="modal keep news">
+    <div class="eyebrow">What's new</div>
+    <h1 style="font-size:26px;margin:2px 0 14px">Nook ${esc(v)}</h1>
+    <div class="news-body">${body}</div>
+    <div class="modal-actions" style="margin-top:18px">
+      <a class="btn" style="text-decoration:none;color:var(--text)" href="https://github.com/daniayden21/nook/releases" target="_blank">All releases</a>
+      <button class="btn primary" data-act="closeModal">Got it</button>
+    </div></div></div>`;
+}
 // Keep the live playtime ticking while a game runs.
 setInterval(() => { if (S.games.some((g) => g.running) && !onPerfTab()) route(); }, 15000);

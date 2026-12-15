@@ -2,7 +2,7 @@
 #
 #  - Push a tag like v0.5.3  -> builds and publishes the GitHub release
 #    (installer, blockmap, latest.yml for the in-app updater, SHA256SUMS.txt).
-#    Release notes come from .github/release-notes/v0.5.3.md if that file exists.
+#    Release notes come from src/release-notes/v0.5.3.md if that file exists.
 #  - Run it by hand (Actions -> Release -> Run workflow) -> test build only,
 #    the installer is attached to the run as a download, nothing is published.
 name: Release
@@ -64,7 +64,7 @@ jobs:
         run: |
           tag="$GITHUB_REF_NAME"; v="${tag#v}"
           files="dist/Nook-Setup-$v.exe dist/Nook-Setup-$v.exe.blockmap dist/latest.yml dist/SHA256SUMS.txt"
-          notes=".github/release-notes/$tag.md"
+          notes="src/release-notes/$tag.md"
           if gh release view "$tag" > /dev/null 2>&1; then
             gh release upload "$tag" $files --clobber
           elif [ -f "$notes" ]; then
