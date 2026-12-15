@@ -15,6 +15,13 @@ and settings you can change before you launch. It doesn't care where your games 
   <a href="https://github.com/daniayden21/nook/releases">All releases</a>
 </p>
 
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/daniayden21/nook?color=a98bff" alt="MIT license"></a>
+  <a href="https://github.com/daniayden21/nook/releases/latest"><img src="https://img.shields.io/github/v/release/daniayden21/nook?color=a98bff" alt="Latest release"></a>
+  <a href="https://github.com/daniayden21/nook/releases"><img src="https://img.shields.io/github/downloads/daniayden21/nook/total?color=a98bff" alt="Downloads"></a>
+  <a href="https://github.com/daniayden21/nook/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/daniayden21/nook/release.yml?label=build" alt="Build"></a>
+</p>
+
 <p align="center"><a href="https://ko-fi.com/daniayden21"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a></p>
 
 <p align="center"><img src="docs/screenshots/game.png" alt="A game page in Nook with playtime, achievements and details"></p>
@@ -77,6 +84,22 @@ Nook is free and made in spare time. If you enjoy it, you can buy me a coffee on
 
 After that, Nook keeps itself up to date.
 
+### Is it safe?
+
+- **Open source.** All the code is in this repository under the [MIT license](LICENSE).
+- **Built in public.** Every installer is built by [GitHub Actions](https://github.com/daniayden21/nook/actions/workflows/release.yml) from this code, not on someone's PC.
+- **Checksums.** Each release has a `SHA256SUMS.txt`. To check your download, run this in PowerShell and compare the result:
+
+  ```powershell
+  Get-FileHash .\Nook-Setup-0.5.2.exe
+  ```
+
+The SmartScreen warning shows for any app without a paid code-signing certificate. A signed installer is planned for 1.0.
+
+## Questions and ideas
+
+Ask questions, share ideas or show off your library in [Discussions](https://github.com/daniayden21/nook/discussions). Bugs go in [Issues](https://github.com/daniayden21/nook/issues/new/choose).
+
 ## Game settings (Performance and Experimental tabs)
 
 Nook looks for each game's settings in the places games usually keep them: `Documents\My Games`, `Documents`, `Saved Games`, `AppData\Local`, `AppData\Roaming`, `AppData\LocalLow`, the game folder, and, for Unity games, the Windows registry. It reads `.ini`, `.cfg`, `.json`, `.xml` and similar files, including Unreal Engine's `GameUserSettings.ini`.
@@ -102,7 +125,7 @@ The unlock pop-up shows on top of games running in **windowed or borderless** mo
 
 ## Reporting bugs
 
-Use the [bug report form](https://github.com/daniayden21/nook/issues/new/choose). Include your Nook version (Settings → Updates) and what you did right before the problem. Screenshots help a lot.
+Use the [bug report form](https://github.com/daniayden21/nook/issues/new/choose). For questions, use [Discussions](https://github.com/daniayden21/nook/discussions) instead. Include your Nook version (Settings → Updates) and what you did right before the problem. Screenshots help a lot.
 
 ## Building from source
 

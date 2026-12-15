@@ -3,3 +3,6 @@ contact_links:
   - name: Download the latest version
     url: https://github.com/daniayden21/nook/releases/latest
     about: Check you're on the newest version before reporting.
+  - name: Questions and ideas
+    url: https://github.com/daniayden21/nook/discussions
+    about: Ask how something works, share ideas, or chat with other Nook users.

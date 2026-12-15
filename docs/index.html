@@ -6,6 +6,11 @@
   <title>Nook: your own Steam, minus the store</title>
   <meta name="description" content="Nook turns your games folder into a real library: covers, playtime, achievements that pop up while you play, and settings you can change before you launch. Wherever your games came from.">
   <meta name="theme-color" content="#0b0912">
+  <meta property="og:title" content="Nook: your own Steam, minus the store">
+  <meta property="og:description" content="Achievements, playtime and game settings for every game on your PC. Free and open source.">
+  <meta property="og:image" content="https://daniayden21.github.io/nook/social-preview.png">
+  <meta property="og:url" content="https://daniayden21.github.io/nook/">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="icon.png">
   <style>
     :root { --bg:#0b0912; --surface:#12101c; --surface-2:#1a1629; --line:#282239; --text:#ece8f6; --muted:#8e87a6;
@@ -114,7 +119,7 @@
     </header>
 
     <section class="hero" id="download">
-      <span class="eyebrow"><i></i><span id="ver-tag">Free for Windows</span></span>
+      <span class="eyebrow"><i></i><span id="ver-tag">Free &amp; open source</span></span>
       <h1>Your own Steam,<br><span>minus the store.</span></h1>
       <p class="lead">Nook turns your games folder into a real library. Covers, playtime, achievements that pop up while you play, and settings you can change before you launch. It doesn't care where your games came from.</p>
       <div class="actions">
@@ -166,10 +171,17 @@
       <a class="btn kofi" href="https://ko-fi.com/daniayden21">☕ Support me on Ko-fi</a>
     </div>
 
+    <h2>Is it safe?</h2>
+    <div class="grid">
+      <div class="card"><h3>Open source</h3><p>All of Nook's code is <a href="https://github.com/daniayden21/nook">on GitHub</a> under the MIT license. Anyone can read what it does.</p></div>
+      <div class="card"><h3>Built in public</h3><p>Every installer is built by <a href="https://github.com/daniayden21/nook/actions">GitHub Actions</a> straight from that code, not on someone's PC.</p></div>
+      <div class="card"><h3>Checksums</h3><p>Each release has a <code>SHA256SUMS.txt</code>. Compare it with <code>Get-FileHash Nook-Setup-x.y.z.exe</code> in PowerShell to check your download.</p></div>
+    </div>
+
     <h2>Installing</h2>
     <ol class="steps">
       <li>Download the installer above and run it.</li>
-      <li>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>. The installer isn't code-signed yet.</li>
+      <li>If Windows says <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>. That warning shows for any app without a paid code-signing certificate, which Nook doesn't have yet.</li>
       <li>In Nook, open <b>Settings → Game folders → Add folder</b> and choose the folder with your games.</li>
     </ol>
 
@@ -204,7 +216,7 @@
           const dl = document.getElementById('dl');
           dl.href = exe.browser_download_url;
           dl.textContent = `Download Nook ${v}`;
-          document.getElementById('ver-tag').textContent = `v${v} · free for Windows`;
+          document.getElementById('ver-tag').textContent = `v${v} · free & open source`;
           document.getElementById('dl-meta').textContent =
             `Windows 10 and 11 · 64-bit · ${(exe.size / 1048576).toFixed(0)} MB · released ${new Date(latest.published_at).toLocaleDateString()}`;
         }
