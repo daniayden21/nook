@@ -1,0 +1,59 @@
+name: Bug report
+description: Something in Nook doesn't work the way it should.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time to report this. The more detail, the faster it gets fixed.
+  - type: input
+    id: version
+    attributes:
+      label: Nook version
+      description: Settings → Updates shows it.
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Settings
+        2. Click ...
+        3. See ...
+  - type: input
+    id: game
+    attributes:
+      label: Game (if it's about one game)
+      placeholder: "Name of the game"
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Library / game detection
+        - Store info, covers, descriptions
+        - Launching / playtime
+        - Achievements / pop-ups
+        - Updates
+        - Themes / layout
+        - Installer
+        - Something else
+  - type: textarea
+    id: screens
+    attributes:
+      label: Screenshots
+      description: Drag images in here.
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: "Windows 10 22H2 / Windows 11 24H2"

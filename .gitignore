@@ -1,0 +1,19 @@
+# dependencies and build output
+node_modules/
+dist/
+out/
+
+# local data, logs, secrets
+*.log
+.env
+.env.*
+nookdata/
+test-data/
+TestGames/
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

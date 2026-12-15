@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>Nook</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark"></span>Nook</div>
+      <nav class="nav">
+        <button data-route="library" class="nav-item">Library</button>
+        <button data-route="settings" class="nav-item">Settings</button>
+      </nav>
+      <input id="search" class="search" type="search" placeholder="Search games" autocomplete="off">
+      <div id="game-list" class="game-list"></div>
+      <div id="update-banner"></div>
+    </aside>
+    <main id="view" class="view"></main>
+  </div>
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
