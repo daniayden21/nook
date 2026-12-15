@@ -5,7 +5,7 @@
   "description": "A calm, simple launcher for the games in your own folders.",
   "main": "src/main.js",
   "author": "daniayden21",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "homepage": "https://github.com/daniayden21/nook",
   "repository": {
     "type": "git",

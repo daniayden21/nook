@@ -113,13 +113,21 @@ npm install
 npm start
 ```
 
-Build an installer (output in `dist/`):
+Build an installer locally (output in `dist/`):
 
 ```bash
-npm run release -- 0.3.1
+npm run release -- 0.5.3
 ```
 
-Then create a GitHub release tagged `v0.3.1` and attach `Nook-Setup-0.3.1.exe`, `Nook-Setup-0.3.1.exe.blockmap` and `latest.yml`. Installed copies of Nook will find it automatically.
+### Publishing a release
+
+Releases are built by GitHub Actions from the code in this repository ([`.github/workflows/release.yml`](.github/workflows/release.yml)), so every installer can be traced back to the exact source it came from.
+
+1. Set `"version"` in `package.json` (for example `0.5.3`).
+2. Write the release notes in `.github/release-notes/v0.5.3.md`.
+3. Commit, then push a tag: `git tag v0.5.3 && git push origin main v0.5.3`.
+
+GitHub builds the installer and publishes the release with `Nook-Setup-0.5.3.exe`, its `.blockmap`, `latest.yml` (for the in-app updater) and `SHA256SUMS.txt`. Installed copies of Nook pick it up automatically.
 
 ## Project layout
 
@@ -135,5 +143,6 @@ Then create a GitHub release tagged `v0.3.1` and attach `Nook-Setup-0.3.1.exe`, 
 | `src/renderer/` | The interface (plain HTML, CSS and JavaScript) |
 | `build/mark.svg`, `build/logo.svg` | The logo (app icon, and icon with the NOOK wordmark) |
 | `docs/` | The download website (GitHub Pages) and screenshots |
-| `tools/` | Icon (`npm run icon`) and release scripts |
+| `tools/` | Icon (`npm run icon`) and local build scripts |
+| `.github/workflows/` | Automatic release builds |
 | `ROADMAP.md` | What's coming next |
