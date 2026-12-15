@@ -29,15 +29,27 @@ function placeholder(label, small = false) {
   return `<div class="cover-blank${small ? ' small' : ''}" style="--h:${h}"><b>${esc(initials(label))}</b>${small ? '' : `<span>${esc(label)}</span>`}</div>`;
 }
 // <img> that walks through fallback URLs; when all fail it becomes the placeholder tile.
+// Which address worked for each list of fallbacks, so a re-render shows the right
+// picture straight away instead of failing through the list again (that was the flashing).
+const imgOk = new Map();
+const imgBad = new Set();
 function img(srcs, cls = '', label = '', small = false) {
-  if (!srcs.length) return cls === 'hero-bg' ? '' : placeholder(label, small);
-  return `<img class="${cls}" src="${esc(srcs[0])}" data-alt="${esc(srcs.slice(1).join('|'))}" data-label="${esc(label)}" data-small="${small ? 1 : ''}" alt="" loading="lazy" draggable="false">`;
+  const key = srcs.join('|');
+  if (!srcs.length || imgBad.has(key)) return cls === 'hero-bg' ? '' : placeholder(label, small);
+  const known = imgOk.get(key);
+  if (known) return `<img class="${cls}" src="${esc(known)}" alt="" draggable="false">`;
+  return `<img class="${cls}" src="${esc(srcs[0])}" data-key="${esc(key)}" data-alt="${esc(srcs.slice(1).join('|'))}" data-label="${esc(label)}" data-small="${small ? 1 : ''}" alt="" loading="lazy" draggable="false">`;
 }
+document.addEventListener('load', (e) => {
+  const el = e.target;
+  if (el.tagName === 'IMG' && el.dataset.key) imgOk.set(el.dataset.key, el.getAttribute('src'));
+}, true);
 document.addEventListener('error', (e) => {
   const el = e.target;
   if (el.tagName !== 'IMG' || el.dataset.alt === undefined) return;
   const rest = el.dataset.alt ? el.dataset.alt.split('|') : [];
   if (rest.length) { el.dataset.alt = rest.slice(1).join('|'); el.src = rest[0]; return; }
+  if (el.dataset.key) imgBad.add(el.dataset.key);
   if (el.classList.contains('hero-bg')) { el.remove(); return; }
   el.outerHTML = placeholder(el.dataset.label || '', !!el.dataset.small);
 }, true);
@@ -106,9 +118,11 @@ function route() {
     ? { id: document.activeElement.id, value: document.activeElement.value } : null;
   // Animate only real navigation, never the quiet background refreshes.
   const entering = view.dataset.page !== h;
-  if (name === 'game' && byId(id)) view.innerHTML = gamePage(byId(id), tab);
-  else if (name === 'settings') view.innerHTML = settingsPage();
-  else view.innerHTML = libraryPage();
+  const html = name === 'game' && byId(id) ? gamePage(byId(id), tab) : name === 'settings' ? settingsPage() : libraryPage();
+  // Background refresh with nothing changed: leave the page alone (no flicker, keeps hover and focus).
+  if (!entering && html === route.last) { renderList(); return; }
+  route.last = html;
+  view.innerHTML = html;
   view.dataset.page = h;
   view.scrollTop = keep;
   if (entering) {
@@ -127,17 +141,23 @@ function renderList() {
     ? `<div class="update-banner"><div><b>Update ready</b><div class="muted">Version ${esc(u.version)}</div></div><button class="btn primary" data-act="installUpdate">Restart</button></div>`
     : u.state === 'downloading' ? `<div class="update-banner"><div class="muted">Downloading update… ${u.percent || 0}%</div></div>` : '';
   const cur = location.hash.startsWith('#game/') ? location.hash.slice(6).split('/')[0] : null;
-  const games = sorted().filter((g) => title(g).toLowerCase().includes(filter));
-  $('#game-count').textContent = filter ? `${games.length}/${S.games.length}` : String(S.games.length || '');
+  const all = sorted().filter((g) => title(g).toLowerCase().includes(filter));
+  const games = all.filter((g) => g.installed !== false);
+  const gone = all.filter((g) => g.installed === false);
+  const nInstalled = S.games.filter((g) => g.installed !== false).length;
+  $('#game-count').textContent = filter ? `${games.length}/${nInstalled}` : String(nInstalled || '');
   $('#side-version').textContent = S.version ? `v${S.version}` : '';
   const playing = S.games.filter((g) => g.running).length;
-  const fetching = S.games.filter((g) => g.metaStatus === 'loading' || g.metaStatus === 'pending').length;
+  const fetching = S.games.filter((g) => g.metaStatus === 'loading' || (g.metaStatus === 'pending' && g.installed !== false)).length;
   $('#side-status').textContent = playing ? `${playing} playing` : fetching ? 'Syncing' : 'Ready';
-  $('#game-list').innerHTML = games.map((g) => `
-    <button class="list-item ${g.id === cur ? 'active' : ''}" data-go="game/${g.id}">
+  const item = (g) => `
+    <button class="list-item ${g.id === cur ? 'active' : ''} ${g.installed === false ? 'gone' : ''}" data-go="game/${g.id}" ${g.installed === false ? 'title="Not installed"' : ''}>
       <div class="thumb">${img(coverSrcs(g), '', title(g), true)}</div>
       <span>${esc(title(g))}</span>${g.running ? '<i class="dot" title="Running"></i>' : ''}
-    </button>`).join('') || `<div class="muted" style="padding:8px">${S.games.length ? 'No matches' : 'No games yet'}</div>`;
+    </button>`;
+  const html = (games.map(item).join('') || (gone.length ? '' : `<div class="muted" style="padding:8px">${S.games.length ? 'No matches' : 'No games yet'}</div>`))
+    + (gone.length ? `<div class="list-label" style="padding-top:14px"><span>Not installed</span><span class="num">${gone.length}</span></div>${gone.map(item).join('')}` : '');
+  if (renderList.last !== html) { renderList.last = html; $('#game-list').innerHTML = html; }
 }
 $('#search').addEventListener('input', (e) => { filter = e.target.value.toLowerCase(); renderList(); });
 
@@ -153,23 +173,27 @@ function libraryPage() {
     </div></div>`;
   }
   const total = S.games.reduce((t, g) => t + liveTotal(g), 0);
+  const inst = sorted().filter((g) => g.installed !== false);
+  const gone = sorted().filter((g) => g.installed === false);
   const recent = [...S.games].filter((g) => g.play?.last).sort((a, b) => b.play.last - a.play.last).slice(0, 6);
-  const loading = S.games.filter((g) => g.metaStatus === 'loading' || g.metaStatus === 'pending').length;
+  const loading = S.games.filter((g) => g.metaStatus === 'loading' || (g.metaStatus === 'pending' && g.installed !== false)).length;
   return `<div class="page">
     <div class="page-head">
-      <div><h1>Library</h1><div class="sub">${S.games.length} games · ${fmtTime(total)} played${loading ? ` · <span class="spinner"></span>fetching info for ${loading}` : ''}</div></div>
+      <div><h1>Library</h1><div class="sub">${inst.length} installed${gone.length ? ` · ${gone.length} not installed` : ''} · ${fmtTime(total)} played${loading ? ` · <span class="spinner"></span>fetching info for ${loading}` : ''}</div></div>
       <button class="btn" data-act="rescan">Rescan</button>
     </div>
     ${recent.length ? `<div class="section"><h2>Recently played</h2><div class="row">${recent.map((g, i) => `
       <button class="wide-card" style="--i:${i}" data-go="game/${g.id}"><div class="wide-art">${img(headerSrcs(g), '', title(g))}</div>
         <div><div class="card-title" style="margin:0">${esc(title(g))}</div><div class="card-meta">${g.running ? 'Playing now' : fmtAgo(g.play.last)} · ${fmtTime(liveTotal(g))}</div></div>
       </button>`).join('')}</div></div>` : ''}
-    <div class="section"><h2>All games</h2><div class="grid">${sorted().map(card).join('')}</div></div>
+    <div class="section"><h2>Installed</h2>${inst.length ? `<div class="grid">${inst.map(card).join('')}</div>` : '<p class="muted">No installed games found in your game folders.</p>'}</div>
+    ${gone.length ? `<div class="section"><h2>Not installed</h2><p class="muted" style="margin:-4px 0 16px">Games you've had before. Their playtime and achievements are kept, and they move back up when you reinstall them.</p>
+      <div class="grid gone">${gone.map((g, i) => card(g, i + inst.length)).join('')}</div></div>` : ''}
   </div>`;
 }
 function card(g, i = 0) {
   return `<button class="card" style="--i:${Math.min(i, 24)}" data-go="game/${g.id}">
-    <div class="cover">${img(coverSrcs(g), '', title(g))}${g.running ? '<span class="badge">PLAYING</span>' : ''}</div>
+    <div class="cover">${img(coverSrcs(g), '', title(g))}${g.running ? '<span class="badge">PLAYING</span>' : g.installed === false ? '<span class="badge off">NOT INSTALLED</span>' : ''}</div>
     <div class="card-title">${esc(title(g))}</div>
     <div class="card-meta">${liveTotal(g) ? fmtTime(liveTotal(g)) : g.metaStatus === 'loading' ? 'Fetching info…' : 'Not played yet'}</div>
   </button>`;
@@ -196,20 +220,21 @@ function gamePage(g, tab) {
         <h1>${esc(title(g))}</h1>
         <div class="sub">${esc([m.developers?.[0], year].filter(Boolean).join(' · ') || g.folderName)}</div>
         <div class="hero-actions">
-          ${g.running ? '<button class="btn play running"><i class="dot"></i>Playing</button>' : `<button class="btn primary play" data-act="launch" data-id="${g.id}"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>Play</button>`}
-          <button class="btn ghost" data-act="openFolder" data-id="${g.id}">Open folder</button>
+          ${g.installed === false ? '<button class="btn play" disabled>Not installed</button>' : g.running ? '<button class="btn play running"><i class="dot"></i>Playing</button>' : `<button class="btn primary play" data-act="launch" data-id="${g.id}"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>Play</button>`}
+          ${g.installed === false ? `<button class="btn ghost" data-act="forget" data-id="${g.id}">Remove from library</button>` : `<button class="btn ghost" data-act="openFolder" data-id="${g.id}">Open folder</button>`}
           <button class="btn ghost" data-act="fix" data-id="${g.id}">Fix match</button>
         </div>
       </div>
     </div>
   </div>
-  <div class="game-tabs">
+  ${g.installed === false ? '' : `<div class="game-tabs">
     <button class="${tab !== 'performance' && tab !== 'experimental' ? 'on' : ''}" data-go="game/${g.id}">Overview</button>
     <button class="${tab === 'performance' ? 'on' : ''}" data-go="game/${g.id}/performance">Performance</button>
     <button class="${tab === 'experimental' ? 'on' : ''}" data-go="game/${g.id}/experimental">Experimental</button>
-  </div>
-  ${tab === 'performance' ? perfPage(g, 'menu') : tab === 'experimental' ? perfPage(g, 'raw') : `<div class="page" style="padding-top:22px">
-    ${status ? `<div class="panel muted">${status}</div>` : ''}
+  </div>`}
+  ${g.installed !== false && tab === 'performance' ? perfPage(g, 'menu') : g.installed !== false && tab === 'experimental' ? perfPage(g, 'raw') : `<div class="page" style="padding-top:22px">
+    ${g.installed === false ? `<div class="panel muted">This game isn't installed right now. Your playtime and achievements are saved. Install it again in one of your game folders and Nook brings it back, with everything still here.</div>` : ''}
+    ${status && g.installed !== false ? `<div class="panel muted">${status}</div>` : ''}
     <div class="stats">
       <div class="stat" style="--i:0"><div class="stat-label">Playtime</div><div class="stat-value">${fmtTime(liveTotal(g))}</div><div class="stat-note">${g.running ? `This session: ${fmtTime(sessionSec(g))}` : 'Tracked by Nook'}</div></div>
       <div class="stat" style="--i:1"><div class="stat-label">Last played</div><div class="stat-value">${g.running ? 'Now' : fmtAgo(g.play?.last)}</div><div class="stat-note">${g.play?.last ? new Date(g.play.last).toLocaleString() : '—'}</div></div>
@@ -704,6 +729,10 @@ document.addEventListener('click', async (e) => {
     case 'openFolder': api.openFolder(id); break;
     case 'pickExe': apply(await api.pickExe(id)); break;
     case 'fix': fixModal(byId(id)); break;
+    case 'forget': {
+      if (!a.dataset.sure) { a.dataset.sure = '1'; a.textContent = 'Click again to remove'; setTimeout(() => { if (a.isConnected) { delete a.dataset.sure; a.textContent = 'Remove from library'; } }, 4000); break; }
+      apply(await api.forgetGame(id)); location.hash = 'library'; toast('Removed from your library'); break;
+    }
     case 'achFilter': achFilter = a.dataset.f; route(); break;
     case 'cfgSave': savePerf(id); break;
     case 'cfgDiscard': perf.pending = {}; route(); break;

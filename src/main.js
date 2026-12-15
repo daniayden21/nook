@@ -42,8 +42,7 @@ function saveNow() {
 
 function publicState() {
   const games = Object.values(state.games)
-    .filter((g) => !g.missing)
-    .map((g) => ({ ...g, running: running.has(g.id), playingSince: running.get(g.id)?.start || null }));
+    .map((g) => ({ ...g, installed: !g.missing, running: running.has(g.id), playingSince: running.get(g.id)?.start || null }));
   const plats = platforms.list().filter((p) => p.id !== 'pc').map((p) => ({
     id: p.id, name: p.name, status: p.status,
     emulators: (p.emulators || []).map((e) => e.name), extensions: p.romExtensions || [],
@@ -70,7 +69,7 @@ function rescan() {
   push();
   for (const g of Object.values(state.games)) {
     const needsArt = g.metaStatus === 'ok' && g.meta && g.meta.assets === undefined; // info saved by v0.1
-    if (!g.missing && (g.metaStatus === 'pending' || g.metaStatus === 'error' || needsArt)) queueMeta(g.id);
+    if ((!g.missing || g.appId) && (g.metaStatus === 'pending' || g.metaStatus === 'error' || needsArt)) queueMeta(g.id);
     else if (!g.missing && g.appId) { refreshUnlocks(g.id); queueAchList(g.id); }
   }
 }
@@ -85,6 +84,8 @@ function queueMeta(id) {
       g.appId = appId;
       g.meta = meta;
       g.metaStatus = meta ? 'ok' : 'notfound';
+      // Now that we know which game this is, it may be one that was uninstalled before.
+      if (appId && lib.adoptMissing(state.games, id)) save();
       if (appId) { refreshUnlocks(id); queueAchList(id); }
     } catch (e) {
       g.metaStatus = 'error';
@@ -109,13 +110,21 @@ function queueAchList(id, force = false) {
     const a = ensureAch(g);
     const keyTag = state.settings.steamApiKey ? 'key' : 'nokey';
     const l = a.list;
-    if (!force && l && l.appId === g.appId && l.keyTag === keyTag && Date.now() - l.fetchedAt < LIST_MAX_AGE) return;
-    try {
-      const s = await ach.loadSchema(g.appId, g.folder, state.settings.steamApiKey);
-      a.list = { ...s, appId: g.appId, keyTag };
-      save();
-      push();
-    } catch {}
+    const fresh = !force && l && l.appId === g.appId && l.keyTag === keyTag && Date.now() - l.fetchedAt < LIST_MAX_AGE;
+    if (!fresh) {
+      try {
+        const s = await ach.loadSchema(g.appId, g.folder, state.settings.steamApiKey);
+        a.list = { ...s, appId: g.appId, keyTag };
+        save();
+        push();
+      } catch {}
+    }
+    // Goldberg / GSE only records unlocks for achievements listed in steam_settings/achievements.json.
+    // Many setups ship without that file, so nothing ever unlocks: give the emulator the list.
+    if (!g.missing && a.list?.list?.length) {
+      const written = ach.ensureEmuSchema(g.folder, a.list.list);
+      if (written.length) console.log(`[ach] wrote achievement list for the emulator: ${written.join(', ')}`);
+    }
   });
 }
 
@@ -365,7 +374,8 @@ ipcMain.handle('removeFolder', (_e, folder) => {
 ipcMain.handle('rescan', () => { rescan(); return publicState(); });
 ipcMain.handle('refetch', (_e, id) => { const g = state.games[id]; if (g) { g.metaStatus = 'pending'; queueMeta(id); } return publicState(); });
 ipcMain.handle('setTheme', (_e, theme) => { state.settings.theme = theme; save(); return publicState(); });
-ipcMain.handle('launch', (_e, id) => launch(id));
+ipcMain.handle('launch', (_e, id) => (state.games[id]?.missing ? { ok: false, error: 'This game is not installed.' } : launch(id)));
+ipcMain.handle('forgetGame', (_e, id) => { const g = state.games[id]; if (g?.missing) { delete state.games[id]; save(); } return publicState(); });
 ipcMain.handle('openFolder', (_e, id) => { const g = state.games[id]; if (g) shell.openPath(g.folder); });
 ipcMain.handle('setMatch', async (_e, id, query) => {
   const g = state.games[id];
@@ -376,6 +386,15 @@ ipcMain.handle('setMatch', async (_e, id, query) => {
   if (m) appId = Number(m[1]);
   if (!appId && q) appId = await lib.searchStore(q).catch(() => null);
   if (!appId) return { ok: false, error: 'No match found on the Steam store.' };
+  // Check it is a game. Bundles and packages (like "The Trilogy") have their own IDs but are not games.
+  const details = await lib.fetchDetails(appId).catch(() => null);
+  if (!details) {
+    const pkg = await lib.fetchPackage(appId).catch(() => null);
+    if (!pkg) return { ok: false, error: `Steam has no game with ID ${appId}.` };
+    const pick = lib.bestApp(pkg.apps, g.folderName);
+    if (!pick) return { ok: false, error: `${appId} is the package "${pkg.name}", not a single game. Its games: ${pkg.apps.map((a) => `${a.name} (${a.id})`).join(', ')}.` };
+    appId = pick.id;
+  }
   g.appId = appId;
   g.appIdLocked = true;
   g.metaStatus = 'pending';

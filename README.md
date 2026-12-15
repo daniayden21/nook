@@ -41,7 +41,9 @@ No account, nothing to sign into, and your library never leaves your PC.
 ## What it does
 
 - **Finds your games by itself.** Add a folder in Settings; every sub-folder is treated as one game. Nook picks the right `.exe`, skips installers, redistributables and crash reporters, and cleans up messy folder names (`Hollow.Knight.v1.5.78` → *Hollow Knight*).
-- **Fills in the details.** Cover art, banner, description, screenshots, developer, release date and genres come from the public Steam store. A `steam_appid.txt` in the game folder gives an exact match.
+- **Never lose track of a game.** Uninstalled games stay in your library under *Not installed*, with their playtime and achievements. Reinstall one (even in another folder) and it moves back up with all its history.
+- **Collections are split up.** A folder like *GTA: The Trilogy* with three games inside shows as three games, each with its own art, playtime and achievements.
+- **Fills in the details.** Cover art, banner, description, screenshots, developer, release date and genres come from the public Steam store. A `steam_appid.txt` or an emulator config with an App ID (`steam_emu.ini`, `ColdClientLoader.ini`, `cream_api.ini`...) gives an exact match.
 - **Tracks real playtime.** A session runs from the moment Nook starts the game until the game is closed, and the time counts up live while you play. Games with their own launcher, and games that run as administrator, are measured correctly. If Nook is closed or crashes mid-game, it picks the session back up when it reopens.
 - **Change game settings before you play.** Each game page has a **Performance** tab with the options from the game's own menu (resolution, display mode, V-Sync, frame rate limit, graphics quality, effects) as simple dropdowns, so you can change them without starting the game. An **Experimental** tab gives full access to every raw setting. Nook keeps a backup of the original and can restore it with one click. You can also add launch options such as `-windowed` or `-dx11`.
 - **Achievements.** Each game's full achievement list with icons and rarity, which ones you've unlocked and when, and a pop-up the moment you unlock one while playing. See [Achievements](#achievements).
@@ -116,6 +118,8 @@ If Nook doesn't find a game's settings, start the game once and change any setti
 ## Achievements
 
 Nook gets each game's achievement list (names, descriptions, icons, how many players have each) from Steam's public pages. Your progress comes from the achievement files games save on your PC: Goldberg / GSE, CODEX, RUNE, EMPRESS, OnlineFix and anadius formats, plus saves kept inside the game folder. Hidden achievements stay hidden until you unlock them.
+
+For games using the Goldberg / GSE emulator, Nook also writes the achievement list into the game's `steam_settings` folder when it's missing. Without it the emulator can't save any unlocks.
 
 While a game started from Nook is running, Nook watches those files and shows the pop-up within a fraction of a second of the unlock. Unlocks from games started outside Nook are picked up the next time you open Nook (without a pop-up).
 

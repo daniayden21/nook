@@ -237,4 +237,40 @@ class Watcher {
   closeAll() { for (const k of [...this.watchers.keys()]) this.unwatch(k); }
 }
 
-module.exports = { readUnlocks, loadSchema, unlockFiles, Watcher, parseIni, parseJson };
+// Goldberg / GSE (gbe_fork) keeps its settings in a steam_settings folder next to
+// steam_api(64).dll. It only saves unlocks for achievements listed in
+// steam_settings/achievements.json; when that file is missing, the game's unlock calls
+// are ignored. Write it from the Steam list (never overwrites an existing file).
+function findSteamSettings(root, maxDepth = 7) {
+  const out = [];
+  const visit = (dir, depth) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (!e.isDirectory()) continue;
+      const full = path.join(dir, e.name);
+      if (/^steam_settings$/i.test(e.name)) out.push(full);
+      else if (depth < maxDepth && !/^(_redist|redist|_commonredist|content|paks|movies|saved)$/i.test(e.name)) visit(full, depth + 1);
+    }
+  };
+  visit(root, 0);
+  return out;
+}
+function ensureEmuSchema(gameFolder, list) {
+  const written = [];
+  if (!gameFolder || !list?.length) return written;
+  for (const dir of findSteamSettings(gameFolder)) {
+    const file = path.join(dir, 'achievements.json');
+    if (fs.existsSync(file)) continue;
+    const data = list.filter((x) => x.name).map((x) => ({
+      name: x.name,
+      displayName: x.title || x.name,
+      description: x.desc || '',
+      hidden: x.hidden ? 1 : 0,
+    }));
+    try { fs.writeFileSync(file, JSON.stringify(data, null, 2)); written.push(file); } catch {}
+  }
+  return written;
+}
+
+module.exports = { readUnlocks, loadSchema, unlockFiles, Watcher, parseIni, parseJson, ensureEmuSchema, findSteamSettings };
