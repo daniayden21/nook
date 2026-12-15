@@ -124,6 +124,7 @@ function queueAchList(id, force = false) {
     if (!g.missing && a.list?.list?.length) {
       const written = ach.ensureEmuSchema(g.folder, a.list.list);
       if (written.length) console.log(`[ach] wrote achievement list for the emulator: ${written.join(', ')}`);
+      await seedIfClosed(id);
     }
   });
 }
@@ -226,6 +227,7 @@ function endSession(id) {
   const g = state.games[id];
   if (!r || !g) return;
   refreshUnlocks(id, { announce: true }); // catch anything written right as the game closed
+  setTimeout(() => seedIfClosed(id), 8000); // after the emulator has written its file on exit
   watcher.unwatch(id);
   const seconds = Math.max(0, Math.round((r.lastSeen - r.start) / 1000));
   if (seconds >= 5) {
@@ -261,6 +263,23 @@ async function poll() {
   } finally { polling = false; }
 }
 
+// CODEX / RUNE rewrite achievements.ini when the game exits, so the list is only filled in
+// while no program from the game folder is running. If that can't be checked, nothing is written.
+async function seedIfClosed(id) {
+  const g = state.games[id];
+  if (!g || g.missing || !g.appId || !g.ach?.list?.list?.length || running.has(id)) return;
+  if (g.ach.list.appId && g.ach.list.appId !== g.appId) return; // list belongs to an old match
+  const procs = await listProcesses();
+  if (!procs) return;
+  const root = g.folder.toLowerCase().replace(/\\?$/, '\\');
+  const names = gameExeNames(g.folder);
+  if (procs.some((p) => (p.path ? p.path.startsWith(root) : names.has(p.name)))) return;
+  try {
+    const written = ach.seedEmuIni(g.folder, g.appId, g.ach.list.list);
+    if (written.length) console.log(`[ach] filled in the achievement list for the emulator: ${written.join(', ')}`);
+  } catch (e) { console.warn('[ach] seed failed', e); }
+}
+
 // "-dx11 -windowed "C:\some path"" -> ['-dx11', '-windowed', 'C:\some path']
 function splitArgs(s) {
   return [...String(s || '').matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
@@ -285,6 +304,7 @@ async function launch(id) {
   const g = state.games[id];
   if (!g || !g.exe) return { ok: false, error: 'No executable found for this game. Use "Fix match" to choose one.' };
   if (running.has(id)) return { ok: true };
+  await seedIfClosed(id); // CODEX / RUNE need the full achievement list before the game starts
   const now = Date.now(); // the session starts the moment Nook starts the game
   let pid = null;
   try {

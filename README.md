@@ -121,6 +121,8 @@ Nook gets each game's achievement list (names, descriptions, icons, how many pla
 
 For games using the Goldberg / GSE emulator, Nook also writes the achievement list into the game's `steam_settings` folder when it's missing. Without it the emulator can't save any unlocks.
 
+For CODEX and RUNE games, Nook fills in the emulator's `achievements.ini` with every achievement (locked) while the game is closed. Some games, mostly Unreal Engine ones, refuse to unlock anything while that list is empty. Unlocks you already have are never changed, and the original file is kept as `achievements.ini.nook-backup`.
+
 While a game started from Nook is running, Nook watches those files and shows the pop-up within a fraction of a second of the unlock. Unlocks from games started outside Nook are picked up the next time you open Nook (without a pop-up).
 
 You can turn the pop-up and its sound off, pick its corner, and preview it in **Settings → Achievements**. An optional Steam Web API key (<https://steamcommunity.com/dev/apikey>) is a backup for games whose list can't be loaded otherwise; it stays on your PC.

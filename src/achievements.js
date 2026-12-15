@@ -262,7 +262,7 @@ function ensureEmuSchema(gameFolder, list) {
   for (const dir of findSteamSettings(gameFolder)) {
     const file = path.join(dir, 'achievements.json');
     if (fs.existsSync(file)) continue;
-    const data = list.filter((x) => x.name).map((x) => ({
+    const data = list.filter((x) => /^[\x21-\x7e]+$/.test(String(x.name || ''))).map((x) => ({
       name: x.name,
       displayName: x.title || x.name,
       description: x.desc || '',
@@ -273,4 +273,68 @@ function ensureEmuSchema(gameFolder, list) {
   return written;
 }
 
-module.exports = { readUnlocks, loadSchema, unlockFiles, Watcher, parseIni, parseJson, ensureEmuSchema, findSteamSettings };
+// CODEX / RUNE (steam_emu.ini) start with an empty achievements.ini (Count=0) and only add a
+// section when something unlocks. While the list is empty they answer "failed" for every
+// achievement, and many Unreal games then never send an unlock at all. Filling the list with
+// every achievement, all locked, fixes it. Only done while the game is closed: the emulator
+// rewrites the file on exit. Existing sections (real unlocks) are always kept.
+function emuDataDirs(gameFolder, appId, maxDepth = 7) {
+  const dirs = new Set();
+  const visit = (dir, depth) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      if (e.isFile() && /^steam_emu\.ini$/i.test(e.name)) {
+        let text = '';
+        try { text = fs.readFileSync(full, 'utf8'); } catch { continue; }
+        const id = Number(text.match(/^\s*AppId\s*=\s*(\d+)/im)?.[1]) || appId;
+        if (String(id) !== String(appId)) continue;
+        const m = text.match(/data is stored at\s+(.+)$/im);
+        let d = m ? m[1].trim().replace(/%(\w+)%/g, (x, v) => process.env[v] ?? x) : null;
+        if (!d || /%/.test(d)) d = path.join(PUBLIC_DOCS, 'Steam', /RUNE/.test(text) ? 'RUNE' : 'CODEX', String(id));
+        dirs.add(path.normalize(d));
+      } else if (e.isDirectory() && depth < maxDepth && !/^(_redist|redist|_commonredist|content|paks|movies|saved)$/i.test(e.name)) visit(full, depth + 1);
+    }
+  };
+  visit(gameFolder, 0);
+  return [...dirs];
+}
+function seedEmuIni(gameFolder, appId, list) {
+  const written = [];
+  if (!gameFolder || !appId || !list?.length) return written;
+  for (const dir of emuDataDirs(gameFolder, appId)) {
+    const file = path.join(dir, 'achievements.ini');
+    let text = '';
+    try { text = fs.readFileSync(file, 'utf8'); } catch {}
+    // Keep every existing achievement section as it is.
+    const sections = new Map();
+    let cur = null;
+    for (const raw of text.split(/\r?\n/)) {
+      const s = raw.trim().match(/^\[(.+)\]$/);
+      if (s) { cur = /^steamachievements$/i.test(s[1]) ? null : s[1]; if (cur && !sections.has(cur)) sections.set(cur, []); continue; }
+      if (cur && raw.trim()) sections.get(cur).push(raw.trim());
+    }
+    // Only real Steam API names (letters, digits, _ . - etc.). Anything odd is left out.
+    const names = [...new Set(list.map((x) => String(x.name || '').trim()).filter((n) => /^[\x21-\x7e]+$/.test(n) && !/[\[\]=;#]/.test(n)))];
+    if (!names.length || names.every((n) => sections.has(n))) continue; // nothing to add
+    for (const n of names) if (!sections.has(n)) sections.set(n, ['Achieved=0', 'CurProgress=0', 'MaxProgress=0', 'UnlockTime=0']);
+    let out = '';
+    for (const [n, lines] of sections) out += `[${n}]\r\n${lines.join('\r\n')}\r\n\r\n`;
+    out += '[SteamAchievements]\r\n';
+    [...sections.keys()].forEach((n, i) => { out += `${String(i).padStart(5, '0')}=${n}\r\n`; });
+    out += `Count=${sections.size}\r\n`;
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      // Keep the emulator's original file once, never overwritten by later runs.
+      if (text && !fs.existsSync(file + '.nook-backup')) fs.writeFileSync(file + '.nook-backup', text);
+      const tmp = file + '.nook-tmp';
+      fs.writeFileSync(tmp, out);
+      fs.renameSync(tmp, file); // all or nothing: never a half-written file
+      written.push(file);
+    } catch (e) { console.warn(`[ach] could not update ${file}: ${e.code || e.message}`); }
+  }
+  return written;
+}
+
+module.exports = { readUnlocks, loadSchema, unlockFiles, Watcher, parseIni, parseJson, ensureEmuSchema, findSteamSettings, seedEmuIni, emuDataDirs };
