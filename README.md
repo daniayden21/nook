@@ -1,7 +1,11 @@
 <p align="center"><img src="docs/logo.png" width="420" alt="Nook"></p>
 
-<p align="center">A calm, simple launcher for the games installed in your own folders.<br>
-Point it at a folder, and every game in it gets its cover art, description, playtime and stats.</p>
+<h3 align="center">Your own Steam, minus the store.</h3>
+
+<p align="center">Nook turns your games folder into a real library. Covers, playtime, achievements that pop up while you play,<br>
+and settings you can change before you launch. It doesn't care where your games came from.</p>
+
+<p align="center"><sub><b>Works with</b> GOG · DRM-free · Repacks · Goldberg / GSE · CODEX · RUNE · EMPRESS · OnlineFix · Switch &amp; PS3 soon</sub></p>
 
 <p align="center">
   <a href="https://github.com/daniayden21/nook/releases/latest"><b>Download for Windows</b></a> ·
@@ -16,6 +20,16 @@ Point it at a folder, and every game in it gets its cover art, description, play
 <p align="center"><img src="docs/screenshots/game.png" alt="A game page in Nook with playtime, achievements and details"></p>
 
 ---
+
+## Why Nook
+
+**Achievements, even outside Steam.** Most games lose their achievements once they're not running through Steam. Nook brings them back: the full list with icons and how rare each one is, plus a pop-up the second you unlock one.
+
+**Change settings without starting the game.** Resolution, display mode, FPS cap, shadows, textures. You pick from the same options the game's own menu has, save, and play. Turning mods on and off is coming next.
+
+**Everything in one place.** Your whole collection in one library, with playtime that's actually tracked, from launch until you quit. Switch and PS3 games are next, then Mac and Linux.
+
+No account, nothing to sign into, and your library never leaves your PC.
 
 ## What it does
 
