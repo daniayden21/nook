@@ -1,6 +1,4 @@
-<p align="center"><img src="build/icon.png" width="96" alt="Nook icon"></p>
-
-<h1 align="center">Nook</h1>
+<p align="center"><img src="docs/logo.png" width="420" alt="Nook"></p>
 
 <p align="center">A calm, simple launcher for the games installed in your own folders.<br>
 Point it at a folder, and every game in it gets its cover art, description, playtime and stats.</p>
@@ -8,9 +6,14 @@ Point it at a folder, and every game in it gets its cover art, description, play
 <p align="center">
   <a href="https://github.com/daniayden21/nook/releases/latest"><b>Download for Windows</b></a> ·
   <a href="https://daniayden21.github.io/nook/">Website</a> ·
+  <a href="ROADMAP.md">Roadmap</a> ·
   <a href="https://github.com/daniayden21/nook/issues/new/choose">Report a bug</a> ·
   <a href="https://github.com/daniayden21/nook/releases">All releases</a>
 </p>
+
+<p align="center"><a href="https://ko-fi.com/daniayden21"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a></p>
+
+<p align="center"><img src="docs/screenshots/game.png" alt="A game page in Nook with playtime, achievements and details"></p>
 
 ---
 
@@ -21,11 +24,36 @@ Point it at a folder, and every game in it gets its cover art, description, play
 - **Tracks real playtime.** A session runs from the moment Nook starts the game until the game is closed, and the time counts up live while you play. Games with their own launcher, and games that run as administrator, are measured correctly. If Nook is closed or crashes mid-game, it picks the session back up when it reopens.
 - **Change game settings before you play.** Each game page has a **Performance** tab with the options from the game's own menu (resolution, display mode, V-Sync, frame rate limit, graphics quality, effects) as simple dropdowns, so you can change them without starting the game. An **Experimental** tab gives full access to every raw setting. Nook keeps a backup of the original and can restore it with one click. You can also add launch options such as `-windowed` or `-dx11`.
 - **Achievements.** Each game's full achievement list with icons and rarity, which ones you've unlocked and when, and a pop-up the moment you unlock one while playing. See [Achievements](#achievements).
-- **Five themes:** Midnight, Graphite, Abyss, Ember and Paper.
+- **Five themes:** Midnight (purple), Graphite, Abyss, Ember and Paper, with a smooth, modern interface.
 - **Updates itself.** New versions download in the background and install when you restart Nook. Your library and playtime are kept.
-- **Emulation (planned):** groundwork for Nintendo Switch, Nintendo Switch 2 and PlayStation 3 is in place; scanning and launching comes in a later version.
+- **Emulation (planned for 0.7):** groundwork for Nintendo Switch, Nintendo Switch 2 and PlayStation 3 is in place. See the [roadmap](ROADMAP.md).
 
 Nook does not include or download any games. It only organises and launches what is already on your PC.
+
+## Screenshots
+
+| Library | Game page |
+| --- | --- |
+| <img src="docs/screenshots/library.png" alt="Library"> | <img src="docs/screenshots/game.png" alt="Game page"> |
+| **Performance tab** | **Settings** |
+| <img src="docs/screenshots/performance.png" alt="Performance tab with in-game options as dropdowns"> | <img src="docs/screenshots/settings.png" alt="Settings with themes and achievements"> |
+
+The achievement pop-up, as it appears over a game:
+
+<img src="docs/screenshots/achievement-popup.png" width="380" alt="Achievement pop-up">
+
+## Roadmap
+
+- **0.6: Mod manager.** Turn mods on and off per game, install by drag & drop, profiles, conflict warnings, one-click "restore vanilla".
+- **0.7: Emulation.** Nintendo Switch and PlayStation 3 games in your library, with covers, playtime and one-click play.
+- **0.8: macOS & Linux.** Native builds, Proton/Wine on Linux and Steam Deck.
+- **1.0: Stable.** Signed installer, controller mode, and more.
+
+The full plan is in [ROADMAP.md](ROADMAP.md).
+
+## Support
+
+Nook is free and made in spare time. If you enjoy it, you can buy me a coffee on **[Ko-fi](https://ko-fi.com/daniayden21)** ☕. It helps keep new features coming.
 
 ## Install
 
@@ -91,5 +119,7 @@ Then create a GitHub release tagged `v0.3.1` and attach `Nook-Setup-0.3.1.exe`, 
 | `src/achievements.js` | Achievement lists and reading unlocks from save files |
 | `src/overlay.js` | The in-game unlock pop-up window |
 | `src/renderer/` | The interface (plain HTML, CSS and JavaScript) |
-| `docs/` | The download website (GitHub Pages) |
-| `tools/` | Icon and release scripts |
+| `build/mark.svg`, `build/logo.svg` | The logo (app icon, and icon with the NOOK wordmark) |
+| `docs/` | The download website (GitHub Pages) and screenshots |
+| `tools/` | Icon (`npm run icon`) and release scripts |
+| `ROADMAP.md` | What's coming next |

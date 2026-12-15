@@ -4,7 +4,7 @@ let S = { settings: { folders: [], theme: 'midnight' }, games: [] };
 let filter = '';
 
 const THEMES = [
-  { id: 'midnight', name: 'Midnight', sw: ['#0e1116', '#1d2430', '#6c95ff'] },
+  { id: 'midnight', name: 'Midnight', sw: ['#0b0912', '#1a1629', '#a98bff'] },
   { id: 'graphite', name: 'Graphite', sw: ['#121212', '#232323', '#3ddc97'] },
   { id: 'abyss', name: 'Abyss', sw: ['#060a0c', '#112026', '#3fcfc6'] },
   { id: 'ember', name: 'Ember', sw: ['#140f0e', '#281e1b', '#ff7a45'] },
@@ -104,11 +104,17 @@ function route() {
   // Don't lose what someone is typing when the page refreshes in the background.
   const typing = document.activeElement?.id && view.contains(document.activeElement)
     ? { id: document.activeElement.id, value: document.activeElement.value } : null;
+  // Animate only real navigation, never the quiet background refreshes.
+  const entering = view.dataset.page !== h;
   if (name === 'game' && byId(id)) view.innerHTML = gamePage(byId(id), tab);
   else if (name === 'settings') view.innerHTML = settingsPage();
   else view.innerHTML = libraryPage();
   view.dataset.page = h;
   view.scrollTop = keep;
+  if (entering) {
+    view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter');
+    clearTimeout(route.t); route.t = setTimeout(() => view.classList.remove('enter'), 1400);
+  }
   if (typing) { const el = document.getElementById(typing.id); if (el) { el.value = typing.value; el.focus(); } }
   renderList();
 }
@@ -122,6 +128,11 @@ function renderList() {
     : u.state === 'downloading' ? `<div class="update-banner"><div class="muted">Downloading update… ${u.percent || 0}%</div></div>` : '';
   const cur = location.hash.startsWith('#game/') ? location.hash.slice(6).split('/')[0] : null;
   const games = sorted().filter((g) => title(g).toLowerCase().includes(filter));
+  $('#game-count').textContent = filter ? `${games.length}/${S.games.length}` : String(S.games.length || '');
+  $('#side-version').textContent = S.version ? `v${S.version}` : '';
+  const playing = S.games.filter((g) => g.running).length;
+  const fetching = S.games.filter((g) => g.metaStatus === 'loading' || g.metaStatus === 'pending').length;
+  $('#side-status').textContent = playing ? `${playing} playing` : fetching ? 'Syncing' : 'Ready';
   $('#game-list').innerHTML = games.map((g) => `
     <button class="list-item ${g.id === cur ? 'active' : ''}" data-go="game/${g.id}">
       <div class="thumb">${img(coverSrcs(g), '', title(g), true)}</div>
@@ -134,7 +145,8 @@ $('#search').addEventListener('input', (e) => { filter = e.target.value.toLowerC
 function libraryPage() {
   if (!S.games.length) {
     return `<div class="page"><div class="empty">
-      <div class="brand-mark" style="width:44px;height:44px;margin:0 auto;border-radius:12px"></div>
+      <svg class="empty-mark" viewBox="0 0 200 200"><rect x="8" y="8" width="184" height="184" rx="46" fill="#0b0f1a" stroke="var(--accent)" stroke-opacity=".35" stroke-width="2"/>
+        <path d="M66 142 V92 a34 34 0 0 1 68 0 V142" fill="none" stroke="var(--accent)" stroke-width="22" stroke-linecap="round"/></svg>
       <h1 style="margin-top:18px">Your library is empty</h1>
       <p>Choose the folder where your games are installed. Every sub-folder is treated as one game, and Nook fills in the cover art, description and details automatically.</p>
       <button class="btn primary" data-act="addFolder">Add a games folder</button>
@@ -148,15 +160,15 @@ function libraryPage() {
       <div><h1>Library</h1><div class="sub">${S.games.length} games · ${fmtTime(total)} played${loading ? ` · <span class="spinner"></span>fetching info for ${loading}` : ''}</div></div>
       <button class="btn" data-act="rescan">Rescan</button>
     </div>
-    ${recent.length ? `<div class="section"><h2>Recently played</h2><div class="row">${recent.map((g) => `
-      <button class="wide-card" data-go="game/${g.id}"><div class="wide-art">${img(headerSrcs(g), '', title(g))}</div>
+    ${recent.length ? `<div class="section"><h2>Recently played</h2><div class="row">${recent.map((g, i) => `
+      <button class="wide-card" style="--i:${i}" data-go="game/${g.id}"><div class="wide-art">${img(headerSrcs(g), '', title(g))}</div>
         <div><div class="card-title" style="margin:0">${esc(title(g))}</div><div class="card-meta">${g.running ? 'Playing now' : fmtAgo(g.play.last)} · ${fmtTime(liveTotal(g))}</div></div>
       </button>`).join('')}</div></div>` : ''}
     <div class="section"><h2>All games</h2><div class="grid">${sorted().map(card).join('')}</div></div>
   </div>`;
 }
-function card(g) {
-  return `<button class="card" data-go="game/${g.id}">
+function card(g, i = 0) {
+  return `<button class="card" style="--i:${Math.min(i, 24)}" data-go="game/${g.id}">
     <div class="cover">${img(coverSrcs(g), '', title(g))}${g.running ? '<span class="badge">PLAYING</span>' : ''}</div>
     <div class="card-title">${esc(title(g))}</div>
     <div class="card-meta">${liveTotal(g) ? fmtTime(liveTotal(g)) : g.metaStatus === 'loading' ? 'Fetching info…' : 'Not played yet'}</div>
@@ -184,7 +196,7 @@ function gamePage(g, tab) {
         <h1>${esc(title(g))}</h1>
         <div class="sub">${esc([m.developers?.[0], year].filter(Boolean).join(' · ') || g.folderName)}</div>
         <div class="hero-actions">
-          ${g.running ? '<button class="btn play running">● Playing</button>' : `<button class="btn primary play" data-act="launch" data-id="${g.id}">Play</button>`}
+          ${g.running ? '<button class="btn play running"><i class="dot"></i>Playing</button>' : `<button class="btn primary play" data-act="launch" data-id="${g.id}"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>Play</button>`}
           <button class="btn ghost" data-act="openFolder" data-id="${g.id}">Open folder</button>
           <button class="btn ghost" data-act="fix" data-id="${g.id}">Fix match</button>
         </div>
@@ -199,10 +211,10 @@ function gamePage(g, tab) {
   ${tab === 'performance' ? perfPage(g, 'menu') : tab === 'experimental' ? perfPage(g, 'raw') : `<div class="page" style="padding-top:22px">
     ${status ? `<div class="panel muted">${status}</div>` : ''}
     <div class="stats">
-      <div class="stat"><div class="stat-label">Playtime</div><div class="stat-value">${fmtTime(liveTotal(g))}</div><div class="stat-note">${g.running ? `This session: ${fmtTime(sessionSec(g))}` : 'Tracked by Nook'}</div></div>
-      <div class="stat"><div class="stat-label">Last played</div><div class="stat-value">${g.running ? 'Now' : fmtAgo(g.play?.last)}</div><div class="stat-note">${g.play?.last ? new Date(g.play.last).toLocaleString() : '—'}</div></div>
-      <div class="stat"><div class="stat-label">Sessions</div><div class="stat-value">${sessions.length}</div><div class="stat-note">${sessions.length ? `avg ${fmtTime(avg)}` : '—'}</div></div>
-      <div class="stat"><div class="stat-label">Achievements</div><div class="stat-value">${A.total ? `${A.got} / ${A.total}` : '—'}</div>
+      <div class="stat" style="--i:0"><div class="stat-label">Playtime</div><div class="stat-value">${fmtTime(liveTotal(g))}</div><div class="stat-note">${g.running ? `This session: ${fmtTime(sessionSec(g))}` : 'Tracked by Nook'}</div></div>
+      <div class="stat" style="--i:1"><div class="stat-label">Last played</div><div class="stat-value">${g.running ? 'Now' : fmtAgo(g.play?.last)}</div><div class="stat-note">${g.play?.last ? new Date(g.play.last).toLocaleString() : '—'}</div></div>
+      <div class="stat" style="--i:2"><div class="stat-label">Sessions</div><div class="stat-value">${sessions.length}</div><div class="stat-note">${sessions.length ? `avg ${fmtTime(avg)}` : '—'}</div></div>
+      <div class="stat" style="--i:3"><div class="stat-label">Achievements</div><div class="stat-value">${A.total ? `${A.got} / ${A.total}` : '—'}</div>
         <div class="bar"><i style="width:${A.pct}%"></i></div><div class="stat-note">${!A.total ? 'None listed' : A.tracked ? `${A.pct}% complete` : 'No progress found yet'}</div></div>
     </div>
     <div class="cols">
@@ -613,7 +625,12 @@ function settingsPage() {
           : `<button class="btn" data-act="checkUpdates" ${['checking', 'downloading', 'not-configured', 'dev'].includes(S.update?.state) ? 'disabled' : ''}>Check for updates</button>`}
       </div>
     </div>
-    <div class="section"><h2>About</h2><p class="muted">Nook ${esc(S.version || '')} ·Game info and artwork come from the public Steam store. Playtime is measured by Nook while a game's process is running.</p></div>
+    <div class="section"><h2>About</h2><p class="muted">Nook ${esc(S.version || '')} · Game info and artwork come from the public Steam store. Playtime is measured by Nook while a game's process is running.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+        <a class="btn primary" style="text-decoration:none" href="https://ko-fi.com/daniayden21" target="_blank">Support Nook on Ko-fi</a>
+        <a class="btn" style="text-decoration:none;color:var(--text)" href="https://github.com/daniayden21/nook/blob/main/ROADMAP.md" target="_blank">Roadmap</a>
+        <a class="btn" style="text-decoration:none;color:var(--text)" href="https://github.com/daniayden21/nook/issues/new/choose" target="_blank">Report a bug</a>
+      </div></div>
   </div>`;
 }
 

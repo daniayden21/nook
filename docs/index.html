@@ -3,74 +3,149 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Nook — game launcher</title>
-  <meta name="description" content="A calm, simple launcher for the games installed in your own folders. Cover art, playtime and stats, automatically.">
+  <title>Nook: game launcher</title>
+  <meta name="description" content="A calm, simple launcher for the games installed in your own folders. Cover art, playtime, achievements and game settings, automatically.">
+  <meta name="theme-color" content="#0b0912">
   <link rel="icon" href="icon.png">
   <style>
-    :root { --bg:#0e1116; --surface:#151a22; --surface-2:#1d2430; --line:#262f3d; --text:#e7eaf0; --muted:#8b94a7; --accent:#6c95ff; --accent-text:#0b1020; }
-    @media (prefers-color-scheme: light) { :root { --bg:#f3f1ec; --surface:#fff; --surface-2:#ebe8e1; --line:#dedad1; --text:#1c1b19; --muted:#6c675e; --accent:#2f6fed; --accent-text:#fff; } }
-    * { box-sizing: border-box; }
-    body { margin:0; background:var(--bg); color:var(--text); font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif; line-height:1.6; }
-    a { color: var(--accent); }
-    .wrap { max-width: 960px; margin: 0 auto; padding: 0 16px; }
-    header { display:flex; align-items:center; justify-content:space-between; padding:20px 0; }
-    .brand { display:flex; align-items:center; gap:10px; font-weight:600; font-size:18px; color:var(--text); text-decoration:none; }
-    .brand img { width:28px; height:28px; }
-    nav a { color:var(--muted); text-decoration:none; margin-left:18px; font-size:14px; }
+    :root { --bg:#0b0912; --surface:#12101c; --surface-2:#1a1629; --line:#282239; --text:#ece8f6; --muted:#8e87a6;
+      --accent:#a98bff; --accent-2:#7b4dff; --accent-text:#0c0618; --good:#3fe0a0;
+      --grad:linear-gradient(120deg,var(--accent),var(--accent-2));
+      --mono:"Cascadia Mono","Cascadia Code",ui-monospace,Consolas,monospace; --ease:cubic-bezier(.2,.8,.2,1); }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; }
+    body { margin:0; color:var(--text); line-height:1.6; -webkit-font-smoothing:antialiased;
+      font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+      background:
+        radial-gradient(1100px 520px at 50% -160px, color-mix(in srgb,var(--accent) 18%,transparent), transparent 70%),
+        radial-gradient(color-mix(in srgb,var(--muted) 14%,transparent) 1px, transparent 1.2px) 0 0/22px 22px,
+        var(--bg); }
+    a { color:var(--accent); text-underline-offset:2px; }
+    .wrap { max-width:1060px; margin:0 auto; padding:0 20px; }
+    header { display:flex; align-items:center; justify-content:space-between; padding:22px 0; }
+    .brand img { height:32px; display:block; }
+    nav a { color:var(--muted); text-decoration:none; margin-left:20px; font-size:14px; transition:color .2s; }
     nav a:hover { color:var(--text); }
-    .hero { text-align:center; padding:56px 0 40px; }
-    .hero img { width:88px; height:88px; }
-    h1 { font-size:clamp(32px,6vw,48px); margin:18px 0 8px; font-weight:600; letter-spacing:-.5px; }
-    .lead { color:var(--muted); font-size:18px; max-width:560px; margin:0 auto 28px; }
-    .btn { display:inline-flex; align-items:center; gap:10px; background:var(--accent); color:var(--accent-text); font-weight:600; padding:14px 26px; border-radius:12px; text-decoration:none; font-size:16px; }
-    .btn:hover { filter:brightness(1.08); }
-    .btn.secondary { background:var(--surface-2); color:var(--text); border:1px solid var(--line); }
-    .meta { color:var(--muted); font-size:13px; margin-top:12px; }
-    .shot { margin:40px 0; border-radius:14px; overflow:hidden; border:1px solid var(--line); box-shadow:0 20px 60px rgba(0,0,0,.35); }
+    .hero { text-align:center; padding:64px 0 36px; }
+    .eyebrow { display:inline-flex; align-items:center; gap:8px; font-family:var(--mono); font-size:11.5px; letter-spacing:1.6px; text-transform:uppercase;
+      color:var(--accent); border:1px solid color-mix(in srgb,var(--accent) 35%,transparent); background:color-mix(in srgb,var(--accent) 8%,transparent);
+      padding:5px 12px; border-radius:20px; }
+    .eyebrow i { width:6px; height:6px; border-radius:50%; background:var(--good); box-shadow:0 0 8px var(--good); }
+    h1 { font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; font-size:clamp(36px,6.4vw,60px); line-height:1.08; margin:22px 0 14px; font-weight:700; letter-spacing:-1.2px; }
+    h1 span { background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent; }
+    .lead { color:var(--muted); font-size:18px; max-width:600px; margin:0 auto 30px; }
+    .actions { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+    .btn { position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:10px; background:var(--grad); color:var(--accent-text); font-weight:650;
+      padding:14px 26px; border-radius:12px; text-decoration:none; font-size:16px; box-shadow:0 10px 34px -10px var(--accent); transition:transform .15s var(--ease), box-shadow .25s, filter .2s; }
+    .btn:hover { filter:brightness(1.08); box-shadow:0 12px 40px -8px var(--accent); transform:translateY(-1px); }
+    .btn.secondary { background:var(--surface-2); color:var(--text); border:1px solid var(--line); box-shadow:none; }
+    .btn.secondary:hover { border-color:color-mix(in srgb,var(--accent) 60%,var(--line)); }
+    .btn.kofi { background:#29abe0; color:#fff; box-shadow:0 10px 30px -12px #29abe0; }
+    .meta { color:var(--muted); font-size:13px; margin-top:14px; font-family:var(--mono); letter-spacing:.3px; }
+    .shot { margin:44px 0 10px; border-radius:16px; overflow:hidden; border:1px solid var(--line);
+      box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 20%,transparent), 0 40px 100px -30px color-mix(in srgb,var(--accent-2) 55%,transparent), 0 30px 60px rgba(0,0,0,.45); }
     .shot img { display:block; width:100%; height:auto; }
-    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; margin:40px 0; }
-    .card { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:18px; }
+    .gallery { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin:14px 0 0; }
+    .gallery button { padding:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:none; cursor:zoom-in; transition:transform .25s var(--ease), border-color .2s, box-shadow .25s; }
+    .gallery button:hover { transform:translateY(-3px); border-color:var(--accent); box-shadow:0 14px 36px -14px var(--accent); }
+    .gallery img { display:block; width:100%; height:auto; }
+    .gallery figcaption { font-family:var(--mono); font-size:11px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); padding:8px 2px 0; text-align:left; }
+    h2 { display:flex; align-items:center; gap:10px; font-family:var(--mono); font-size:12px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase; color:var(--muted); margin:64px 0 18px; }
+    h2::before { content:""; width:7px; height:7px; border-radius:2px; background:var(--grad); box-shadow:0 0 10px var(--accent); }
+    h2::after { content:""; flex:1; height:1px; background:linear-gradient(90deg,var(--line),transparent); }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; }
+    .card { position:relative; background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:18px; transition:border-color .25s, transform .25s var(--ease); }
+    .card:hover { border-color:color-mix(in srgb,var(--accent) 50%,var(--line)); transform:translateY(-2px); }
+    .card::before { content:""; position:absolute; top:0; left:18px; right:18px; height:1px; background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--accent) 70%,transparent),transparent); }
     .card h3 { margin:0 0 6px; font-size:16px; }
     .card p { margin:0; color:var(--muted); font-size:14px; }
-    h2 { font-size:22px; margin:48px 0 14px; font-weight:600; }
+    .road { display:grid; gap:12px; }
+    .step { display:grid; grid-template-columns:96px 1fr; gap:18px; align-items:start; background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:18px; }
+    .step.now { border-color:color-mix(in srgb,var(--accent) 55%,var(--line)); box-shadow:0 0 40px -18px var(--accent); }
+    .ver { font-family:var(--mono); font-size:22px; font-weight:700; background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent; }
+    .tag { display:inline-block; font-family:var(--mono); font-size:10.5px; letter-spacing:1.2px; text-transform:uppercase; padding:2px 8px; border-radius:6px; margin-top:6px;
+      border:1px solid var(--line); color:var(--muted); }
+    .tag.next { color:var(--accent); border-color:color-mix(in srgb,var(--accent) 50%,transparent); }
+    .tag.done { color:var(--good); border-color:color-mix(in srgb,var(--good) 50%,transparent); }
+    .step h3 { margin:0 0 6px; font-size:17px; }
+    .step ul { margin:0; padding-left:18px; color:var(--muted); font-size:14px; }
+    .step li { margin-bottom:3px; }
+    .support { display:flex; align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap; background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 14%,var(--surface)),var(--surface));
+      border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line)); border-radius:16px; padding:24px; }
+    .support p { margin:4px 0 0; color:var(--muted); }
     .release { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:16px 18px; margin-bottom:10px; }
     .release-head { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:baseline; }
     .release-head b { font-size:16px; }
     .release-body { color:var(--muted); font-size:14px; white-space:pre-wrap; margin-top:8px; }
     .steps li { margin-bottom:6px; }
-    footer { color:var(--muted); font-size:13px; padding:40px 0; border-top:1px solid var(--line); margin-top:56px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; }
-    @media (max-width: 560px) { nav a { margin-left:12px; } .hero { padding-top:32px; } }
+    footer { color:var(--muted); font-size:13px; padding:40px 0; border-top:1px solid var(--line); margin-top:64px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+    .lb { position:fixed; inset:0; background:rgba(5,3,10,.82); backdrop-filter:blur(8px); display:none; place-items:center; z-index:9; cursor:zoom-out; }
+    .lb.on { display:grid; }
+    .lb img { max-width:92vw; max-height:88vh; border-radius:12px; box-shadow:0 30px 80px rgba(0,0,0,.6); }
+    @media (max-width:760px) { .gallery { grid-template-columns:1fr 1fr; } .step { grid-template-columns:1fr; gap:6px; } nav a { margin-left:12px; } nav a.hide-sm { display:none; } }
+    @media (prefers-reduced-motion:reduce) { * { transition:none !important; } html { scroll-behavior:auto; } }
   </style>
 </head>
 <body>
   <div class="wrap">
     <header>
-      <a class="brand" href="./"><img src="icon.png" alt="">Nook</a>
+      <a class="brand" href="./"><img src="logo.svg" alt="Nook"></a>
       <nav>
         <a href="#download">Download</a>
-        <a href="#releases">Releases</a>
-        <a href="https://github.com/daniayden21/nook/issues/new/choose">Report a bug</a>
-        <a href="https://github.com/daniayden21/nook">GitHub</a>
+        <a href="#roadmap">Roadmap</a>
+        <a class="hide-sm" href="#releases">Releases</a>
+        <a href="https://ko-fi.com/daniayden21">Support</a>
+        <a class="hide-sm" href="https://github.com/daniayden21/nook">GitHub</a>
       </nav>
     </header>
 
     <section class="hero" id="download">
-      <img src="icon.png" alt="Nook icon">
-      <h1>Your games, calmly organised.</h1>
-      <p class="lead">Point Nook at the folder where your games live. It finds every game, adds cover art and details, and tracks how long you play.</p>
-      <a class="btn" id="dl" href="https://github.com/daniayden21/nook/releases/latest">Download for Windows</a>
+      <span class="eyebrow"><i></i><span id="ver-tag">Free for Windows</span></span>
+      <h1>Your games,<br><span>calmly organised.</span></h1>
+      <p class="lead">Point Nook at the folder where your games live. It finds every game, adds cover art and details, tracks real playtime and achievements, and lets you change game settings before you play.</p>
+      <div class="actions">
+        <a class="btn" id="dl" href="https://github.com/daniayden21/nook/releases/latest">Download for Windows</a>
+        <a class="btn kofi" href="https://ko-fi.com/daniayden21">☕ Support on Ko-fi</a>
+      </div>
       <div class="meta" id="dl-meta">Windows 10 and 11 · 64-bit · free</div>
     </section>
 
-    <div class="shot"><img src="screenshot.png" alt="Nook showing a game page with cover, playtime and achievements"></div>
+    <div class="shot"><img src="screenshots/game.png" alt="Nook showing a game page with cover, playtime and achievements"></div>
+    <div class="gallery">
+      <figure style="margin:0"><button data-full="screenshots/library.png"><img src="screenshots/library.png" alt="Library" loading="lazy"></button><figcaption>Library</figcaption></figure>
+      <figure style="margin:0"><button data-full="screenshots/performance.png"><img src="screenshots/performance.png" alt="Performance tab" loading="lazy"></button><figcaption>Performance tab</figcaption></figure>
+      <figure style="margin:0"><button data-full="screenshots/settings.png"><img src="screenshots/settings.png" alt="Settings" loading="lazy"></button><figcaption>Settings &amp; themes</figcaption></figure>
+    </div>
 
+    <h2>Features</h2>
     <div class="grid">
       <div class="card"><h3>Finds games by itself</h3><p>Every sub-folder of your games folder becomes a game, with the right .exe picked for you.</p></div>
       <div class="card"><h3>Real details</h3><p>Covers, banners, descriptions, screenshots and release info from the Steam store.</p></div>
-      <div class="card"><h3>Playtime that's real</h3><p>Sessions are timed while the game is actually running, launcher or not.</p></div>
-      <div class="card"><h3>Five themes</h3><p>Midnight, Graphite, Abyss, Ember and Paper. Simple and easy on the eyes.</p></div>
+      <div class="card"><h3>Playtime that's real</h3><p>Timed from the moment a game starts until it closes, even through a crash.</p></div>
+      <div class="card"><h3>Achievements</h3><p>Full lists with icons and rarity, and a pop-up the moment you unlock one in-game.</p></div>
+      <div class="card"><h3>Game settings</h3><p>Change resolution, display mode, V-Sync, FPS limit and quality before you play, the same options as the game's own menu.</p></div>
       <div class="card"><h3>Updates itself</h3><p>New versions download quietly and install when you restart. Your library stays.</p></div>
-      <div class="card"><h3>Achievements soon</h3><p>Unlock tracking with in-game pop-ups is next. Emulation support is planned.</p></div>
+    </div>
+
+    <h2 id="roadmap">Roadmap</h2>
+    <div class="road">
+      <div class="step"><div><div class="ver">0.5</div><span class="tag done">Released</span></div>
+        <div><h3>Game settings, playtime, new look</h3><ul><li>Performance and Experimental tabs</li><li>Accurate playtime and in-game achievement pop-ups</li><li>New logo and a smoother interface</li></ul></div></div>
+      <div class="step now"><div><div class="ver">0.6</div><span class="tag next">Next</span></div>
+        <div><h3>Mod manager</h3><ul><li>Turn mods on and off per game with one switch</li><li>Install by drag &amp; drop, mod profiles, conflict warnings</li><li>Unreal .pak mods, BepInEx, MelonLoader, loose files, Bethesda load orders</li><li>One-click "restore vanilla"</li></ul></div></div>
+      <div class="step"><div><div class="ver">0.7</div><span class="tag">Planned</span></div>
+        <div><h3>Emulation: Nintendo Switch &amp; PlayStation 3</h3><ul><li>Switch games with Ryujinx or yuzu-based emulators, PS3 games with RPCS3</li><li>Covers, playtime and one-click play, just like PC games</li><li>Per-game emulator settings; Switch 2 once an emulator exists</li></ul></div></div>
+      <div class="step"><div><div class="ver">0.8</div><span class="tag">Planned</span></div>
+        <div><h3>macOS &amp; Linux</h3><ul><li>Linux AppImage and .deb, with Proton/Wine and Steam Deck support</li><li>macOS .dmg for Apple Silicon and Intel</li><li>Playtime, achievements and settings on every system</li></ul></div></div>
+      <div class="step"><div><div class="ver">1.0</div><span class="tag">Planned</span></div>
+        <div><h3>Stable</h3><ul><li>Signed installer, controller "couch" mode, playtime sync between PCs</li></ul></div></div>
+    </div>
+    <p class="meta" style="text-align:left">Full details in <a href="https://github.com/daniayden21/nook/blob/main/ROADMAP.md">ROADMAP.md</a>. Ideas welcome in <a href="https://github.com/daniayden21/nook/issues/new/choose">Issues</a>.</p>
+
+    <h2>Support</h2>
+    <div class="support">
+      <div><b style="font-size:17px">Enjoying Nook?</b><p>Nook is free and made in spare time. A coffee on Ko-fi helps keep new features coming.</p></div>
+      <a class="btn kofi" href="https://ko-fi.com/daniayden21">☕ Support me on Ko-fi</a>
     </div>
 
     <h2>Installing</h2>
@@ -85,11 +160,18 @@
 
     <footer>
       <span>Nook does not include or download games. It organises what's already on your PC.</span>
-      <span><a href="https://github.com/daniayden21/nook/issues/new/choose">Report a bug</a> · <a href="https://github.com/daniayden21/nook">Source</a></span>
+      <span><a href="https://github.com/daniayden21/nook/issues/new/choose">Report a bug</a> · <a href="https://ko-fi.com/daniayden21">Ko-fi</a> · <a href="https://github.com/daniayden21/nook">Source</a></span>
     </footer>
   </div>
+  <div class="lb" id="lb"><img alt=""></div>
 
   <script>
+    // Screenshot lightbox
+    const lb = document.getElementById('lb');
+    document.querySelectorAll('.gallery button').forEach((b) => b.addEventListener('click', () => { lb.querySelector('img').src = b.dataset.full; lb.classList.add('on'); }));
+    lb.addEventListener('click', () => lb.classList.remove('on'));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') lb.classList.remove('on'); });
+
     // Show the newest installer and the release notes straight from GitHub.
     (async () => {
       try {
@@ -100,9 +182,11 @@
         const latest = releases.find((r) => !r.prerelease) || releases[0];
         const exe = latest.assets.find((a) => /\.exe$/i.test(a.name));
         if (exe) {
+          const v = latest.tag_name.replace(/^v/, '');
           const dl = document.getElementById('dl');
           dl.href = exe.browser_download_url;
-          dl.textContent = `Download Nook ${latest.tag_name.replace(/^v/, '')}`;
+          dl.textContent = `Download Nook ${v}`;
+          document.getElementById('ver-tag').textContent = `v${v} · free for Windows`;
           document.getElementById('dl-meta').textContent =
             `Windows 10 and 11 · 64-bit · ${(exe.size / 1048576).toFixed(0)} MB · released ${new Date(latest.published_at).toLocaleDateString()}`;
         }
@@ -111,7 +195,7 @@
           <div class="release">
             <div class="release-head"><b>${esc(r.name || r.tag_name)}</b>
               <span class="meta" style="margin:0">${new Date(r.published_at).toLocaleDateString()} · <a href="${esc(r.html_url)}">details</a></span></div>
-            ${r.body ? `<div class="release-body">${esc(r.body).replace(/^#+\s*/gm, '').slice(0, 900)}</div>` : ''}
+            ${r.body ? `<div class="release-body">${esc(r.body).replace(/^#+\s*/gm, '').replace(/\*\*/g, '').slice(0, 900)}</div>` : ''}
           </div>`).join('');
       } catch {}
     })();

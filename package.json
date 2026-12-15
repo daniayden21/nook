@@ -1,7 +1,7 @@
 {
   "name": "nook-launcher",
   "productName": "Nook",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "A calm, simple launcher for the games in your own folders.",
   "main": "src/main.js",
   "author": "daniayden21",
@@ -16,7 +16,7 @@
   },
   "scripts": {
     "start": "electron .",
-    "icon": "electron tools/make-icon.js",
+    "icon": "electron --no-sandbox --disable-gpu tools/make-icon.js",
     "release": "node tools/release.js"
   },
   "devDependencies": {

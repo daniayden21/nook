@@ -1,6 +1,6 @@
 // Shows unlock toasts one at a time, each for a few seconds, with a soft chime.
 const THEMES = {
-  midnight: ['rgba(16,20,27,.94)', '#eef1f6', '#9aa3b5', '#6c95ff'],
+  midnight: ['rgba(18,14,30,.94)', '#ece8f6', '#a59fbc', '#a98bff'],
   graphite: ['rgba(22,22,22,.95)', '#ededed', '#9a9a9a', '#3ddc97'],
   abyss: ['rgba(7,12,14,.95)', '#d5e5e8', '#7a9499', '#3fcfc6'],
   ember: ['rgba(24,17,15,.95)', '#f3e8e3', '#a9958d', '#ff7a45'],
