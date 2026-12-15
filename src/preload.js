@@ -20,5 +20,11 @@ contextBridge.exposeInMainWorld('nook', {
   setOverlay: (p) => ipcRenderer.invoke('setOverlay', p),
   testOverlay: () => ipcRenderer.invoke('testOverlay'),
   refreshAch: (id) => ipcRenderer.invoke('refreshAch', id),
+  readConfig: (id) => ipcRenderer.invoke('readConfig', id),
+  saveConfig: (id, fileId, edits) => ipcRenderer.invoke('saveConfig', id, fileId, edits),
+  restoreConfig: (id, fileId) => ipcRenderer.invoke('restoreConfig', id, fileId),
+  showConfigFile: (id, fileId) => ipcRenderer.invoke('showConfigFile', id, fileId),
+  addConfigFile: (id) => ipcRenderer.invoke('addConfigFile', id),
+  setLaunchArgs: (id, args) => ipcRenderer.invoke('setLaunchArgs', id, args),
   onState: (cb) => ipcRenderer.on('state', (_e, s) => cb(s)),
 });
