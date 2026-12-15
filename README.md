@@ -19,7 +19,7 @@ Point it at a folder, and every game in it gets its cover art, description, play
 - **Finds your games by itself.** Add a folder in Settings; every sub-folder is treated as one game. Nook picks the right `.exe`, skips installers, redistributables and crash reporters, and cleans up messy folder names (`Hollow.Knight.v1.5.78` → *Hollow Knight*).
 - **Fills in the details.** Cover art, banner, description, screenshots, developer, release date and genres come from the public Steam store. A `steam_appid.txt` in the game folder gives an exact match.
 - **Tracks real playtime.** A session runs from the moment Nook starts the game until the game is closed, and the time counts up live while you play. Games with their own launcher, and games that run as administrator, are measured correctly. If Nook is closed or crashes mid-game, it picks the session back up when it reopens.
-- **Change game settings before you play.** Each game page has a **Performance** tab that reads the game's own settings files (resolution, window mode, V-Sync, frame rate limit, graphics quality and every other setting in the file) so you can change them without starting the game. Nook keeps a backup of the original and can restore it with one click. You can also add launch options such as `-windowed` or `-dx11`.
+- **Change game settings before you play.** Each game page has a **Performance** tab with the options from the game's own menu (resolution, display mode, V-Sync, frame rate limit, graphics quality, effects) as simple dropdowns, so you can change them without starting the game. An **Experimental** tab gives full access to every raw setting. Nook keeps a backup of the original and can restore it with one click. You can also add launch options such as `-windowed` or `-dx11`.
 - **Achievements.** Each game's full achievement list with icons and rarity, which ones you've unlocked and when, and a pop-up the moment you unlock one while playing. See [Achievements](#achievements).
 - **Five themes:** Midnight, Graphite, Abyss, Ember and Paper.
 - **Updates itself.** New versions download in the background and install when you restart Nook. Your library and playtime are kept.
@@ -35,17 +35,19 @@ Nook does not include or download any games. It only organises and launches what
 
 After that, Nook keeps itself up to date.
 
-## Game settings (Performance tab)
+## Game settings (Performance and Experimental tabs)
 
-Nook looks for each game's settings in the places games usually keep them: `Documents\My Games`, `Documents`, `Saved Games`, `AppData\Local`, `AppData\Roaming`, `AppData\LocalLow`, the game folder, and, for Unity games, the Windows registry. It reads `.ini`, `.cfg`, `.json`, `.xml` and similar text files, including Unreal Engine's `GameUserSettings.ini`.
+Nook looks for each game's settings in the places games usually keep them: `Documents\My Games`, `Documents`, `Saved Games`, `AppData\Local`, `AppData\Roaming`, `AppData\LocalLow`, the game folder, and, for Unity games, the Windows registry. It reads `.ini`, `.cfg`, `.json`, `.xml` and similar files, including Unreal Engine's `GameUserSettings.ini`.
 
-- **Quick settings** shows the important ones with simple controls: resolution, window mode, V-Sync, frame rate limit and quality levels.
-- **All settings** lists everything in every file, with search.
+**Performance** shows only the options you would also find in the game's own menu, each as a dropdown: resolution, display mode, V-Sync, frame rate limit, render resolution, field of view, quality levels (Unreal and Unity games) and effects such as motion blur. Settings Nook can't match to a menu option are not shown here.
+
+**Experimental** lists every raw setting in every file, with search. It is behind a warning: wrong values can make a game crash or refuse to start.
+
 - Only the values you change are rewritten; the rest of the file stays exactly as it was.
-- Before the first change to a file, Nook saves a copy of the original. **Restore original** puts it back.
+- Before the first change to a file, Nook saves a copy of the original. **Restore original settings** puts it back.
 - Close the game before saving: many games write their settings again when they exit.
 
-If Nook doesn't find a game's settings, start the game once and change any setting in its own menu so it creates the file, or use **Add a file** to point Nook at it.
+If Nook doesn't find a game's settings, start the game once and change any setting in its own menu so it creates the file, or use **Add a file** in the Experimental tab.
 ## Achievements
 
 Nook gets each game's achievement list (names, descriptions, icons, how many players have each) from Steam's public pages. Your progress comes from the achievement files games save on your PC: Goldberg / GSE, CODEX, RUNE, EMPRESS, OnlineFix and anadius formats, plus saves kept inside the game folder. Hidden achievements stay hidden until you unlock them.

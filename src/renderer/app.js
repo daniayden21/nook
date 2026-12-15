@@ -97,7 +97,7 @@ function route() {
   const h = location.hash.slice(1) || 'library';
   if (h === 'game:first') { const g = sorted()[0]; if (g) { location.hash = `game/${g.id}`; return; } }
   const [name, id, tab] = h.split('/');
-  if (tab !== 'performance') perf.stale = true;
+  if (tab !== 'performance' && tab !== 'experimental') perf.stale = true;
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.route === name));
   const view = $('#view');
   const keep = view.dataset.page === h ? view.scrollTop : 0;
@@ -192,10 +192,11 @@ function gamePage(g, tab) {
     </div>
   </div>
   <div class="game-tabs">
-    <button class="${tab !== 'performance' ? 'on' : ''}" data-go="game/${g.id}">Overview</button>
+    <button class="${tab !== 'performance' && tab !== 'experimental' ? 'on' : ''}" data-go="game/${g.id}">Overview</button>
     <button class="${tab === 'performance' ? 'on' : ''}" data-go="game/${g.id}/performance">Performance</button>
+    <button class="${tab === 'experimental' ? 'on' : ''}" data-go="game/${g.id}/experimental">Experimental</button>
   </div>
-  ${tab === 'performance' ? perfPage(g) : `<div class="page" style="padding-top:22px">
+  ${tab === 'performance' ? perfPage(g, 'menu') : tab === 'experimental' ? perfPage(g, 'raw') : `<div class="page" style="padding-top:22px">
     ${status ? `<div class="panel muted">${status}</div>` : ''}
     <div class="stats">
       <div class="stat"><div class="stat-label">Playtime</div><div class="stat-value">${fmtTime(liveTotal(g))}</div><div class="stat-note">${g.running ? `This session: ${fmtTime(sessionSec(g))}` : 'Tracked by Nook'}</div></div>
@@ -232,21 +233,86 @@ function gamePage(g, tab) {
 
 // ---------- Performance tab: the game's own settings ----------
 let perf = { id: null, loading: false, data: null, pending: {}, q: '', saving: false };
-const RES_W = /^(resolution.?size.?x|resolution.?width|res.?x|resx|screen.?width|width|screenmanager resolution width|resolutionx|screenwidth|window.?width|displaywidth)$/i;
-const RES_H = /^(resolution.?size.?y|resolution.?height|res.?y|resy|screen.?height|height|screenmanager resolution height|resolutiony|screenheight|window.?height|displayheight)$/i;
-const QUICK_RE = /(fullscreen|windowed|borderless|window.?mode|display.?mode|v.?sync|frame.?rate|fps|quality|preset|texture|shadow|anti.?alias|motion.?blur|field.?of.?view|^fov|brightness|gamma|ambient.?occlusion|ssao|bloom|depth.?of.?field|draw.?distance|view.?distance|anisotrop|hdr|dlss|fsr|upscal|sharpen|ray.?trac|reflection|foliage|effects|post.?process|refresh|screen.?percentage|render.?scale|resolution.?scale)/i;
-const SKIP_QUICK = /^(last|desired|preferred|lastuserconfirmed|lastconfirmed|version|audio|sound|music|voice)/i;
-const NICE = { busevsync: 'V-Sync', vsync: 'V-Sync', fullscreenmode: 'Window mode', screenmanagerfullscreenmode: 'Window mode', frameratelimit: 'Frame rate limit (0 = unlimited)',
-  unitygraphicsquality: 'Graphics quality level', sgresolutionquality: 'Render resolution (%)', fov: 'Field of view', maxfps: 'Max FPS', settingmatvsync: 'V-Sync', settingfullscreen: 'Fullscreen' };
+const RES_W = /^(setting\.defaultres|resolution.?size.?x|resolution.?width|res.?x|resx|screen.?width|width|screenmanager resolution width|resolutionx|screenwidth|window.?width|displaywidth)$/i;
+const RES_H = /^(setting\.defaultresheight|resolution.?size.?y|resolution.?height|res.?y|resy|screen.?height|height|screenmanager resolution height|resolutiony|screenheight|window.?height|displayheight)$/i;
 const BOOLISH = /(^b[A-Z])|enable|^use|^is[A-Z_]|v.?sync|fullscreen$|^windowed$|borderless|motion.?blur|bloom|ssao|ambient.?occlusion|hdr|depth.?of.?field|^dof|subtitle|invert|^show|^allow|^disable|lens.?flare|chromatic|grain|vignette|ray.?trac/;
 const SG_LEVELS = ['Low', 'Medium', 'High', 'Epic', 'Cinematic'];
 
-function prettyKey(k) {
-  const n = NICE[String(k).toLowerCase().replace(/[^a-z0-9]/g, '')];
-  if (n) return n;
-  return String(k).replace(/^sg\./, '').replace(/^r\./, '').replace(/^b(?=[A-Z])/, '').replace(/^m_/, '')
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/[_.]+/g, ' ').trim()
-    .replace(/^./, (c) => c.toUpperCase());
+// ----- The options a player sees in a game's own menu, recognized from its settings files -----
+// Only settings whose meaning is known are shown, each with fixed choices. Everything else is Experimental.
+const normKey = (k) => String(k).replace(/^b(?=[A-Z])/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const SKIP_MENU = /^(last|desired|preferred)/i;
+function boolChoices(v, on = 'On', off = 'Off') {
+  if (/^(true|false)$/i.test(v)) {
+    const style = v === v.toUpperCase() ? 'U' : v[0] === v[0].toUpperCase() ? 'C' : 'L';
+    const fmt = (b) => { const w = b ? 'true' : 'false'; return style === 'U' ? w.toUpperCase() : style === 'C' ? w[0].toUpperCase() + w.slice(1) : w; };
+    return [[fmt(true), on], [fmt(false), off]];
+  }
+  if (/^[01]$/.test(v)) return [['1', on], ['0', off]];
+  return null;
+}
+// Number choices written in the same format the game uses ("60" or "60.000000").
+function numChoices(list, v, label) {
+  const dec = (String(v).split('.')[1] || '').length;
+  return list.map((n) => [dec ? Number(n).toFixed(dec) : String(n), label(n)]);
+}
+const isNum = (v) => /^-?\d+(\.\d+)?$/.test(v);
+const UE_GROUPS = [['ViewDistanceQuality', 'View distance'], ['TextureQuality', 'Textures'], ['ShadowQuality', 'Shadows'], ['AntiAliasingQuality', 'Anti-aliasing'],
+  ['EffectsQuality', 'Effects'], ['PostProcessQuality', 'Post-processing'], ['FoliageQuality', 'Foliage'], ['ShadingQuality', 'Shading'],
+  ['GlobalIlluminationQuality', 'Global illumination'], ['ReflectionQuality', 'Reflections']];
+const EFFECTS = [['motionblur', 'Motion blur'], ['depthoffield|dof', 'Depth of field'], ['ambientocclusion|ssao', 'Ambient occlusion'], ['bloom', 'Bloom'],
+  ['filmgrain|grain', 'Film grain'], ['chromaticaberration', 'Chromatic aberration'], ['vignette', 'Vignette'], ['lensflares?', 'Lens flare'], ['raytracing', 'Ray tracing'], ['hdr', 'HDR']];
+const MENU = [
+  { group: 'Display', label: 'Display mode', match: (s, f) => {
+    const k = normKey(s.key);
+    if (/^(fullscreenmode|screenmanagerfullscreenmode|windowmode|displaymode)$/.test(k) && /^\d$/.test(s.value)) {
+      if (f.engine === 'unity' || k.startsWith('screenmanager')) return [['0', 'Exclusive fullscreen'], ['1', 'Borderless fullscreen'], ['2', 'Maximized window'], ['3', 'Windowed']];
+      if (f.engine === 'unreal') return [['0', 'Fullscreen'], ['1', 'Borderless window'], ['2', 'Windowed']];
+      return null; // unknown numbering: only in Experimental
+    }
+    if (/^(fullscreen|isfullscreen|settingfullscreen|fullscreenenabled|startfullscreen)$/.test(k)) return boolChoices(s.value, 'Fullscreen', 'Windowed');
+    if (/^(windowed|windowedmode)$/.test(k)) return boolChoices(s.value, 'Windowed', 'Fullscreen');
+    return null;
+  } },
+  { group: 'Display', label: 'V-Sync', match: (s) => (/^(usevsync|vsync|vsyncenabled|enablevsync|verticalsync|settingmatvsync|waitforvsync)$/.test(normKey(s.key)) ? boolChoices(s.value) : null) },
+  { group: 'Display', label: 'Frame rate limit', match: (s) => {
+    if (!/^(frameratelimit|maxfps|fpsmax|fpslimit|fpscap|targetframerate|frameratecap|framelimit|maxframerate)$/.test(normKey(s.key)) || !isNum(s.value)) return null;
+    const unlimited = Number(s.value) < 0 ? [[s.value, 'Unlimited']] : numChoices([0], s.value, () => 'Unlimited');
+    return [...unlimited, ...numChoices([30, 60, 75, 90, 120, 144, 165, 240], s.value, (n) => `${n} FPS`)];
+  } },
+  { group: 'Display', label: 'Render resolution', match: (s) => {
+    if (!/^(sgresolutionquality|rscreenpercentage|renderscale|resolutionscale)$/.test(normKey(s.key)) || !isNum(s.value)) return null;
+    return Number(s.value) > 2 ? numChoices([50, 67, 75, 85, 100], s.value, (n) => `${n}%`) : numChoices([0.5, 0.67, 0.75, 0.85, 1], s.value, (n) => `${Math.round(n * 100)}%`);
+  } },
+  { group: 'Display', label: 'Field of view', match: (s) => (/^(fov|fieldofview)$/.test(normKey(s.key)) && isNum(s.value) && +s.value >= 50 && +s.value <= 130
+    ? numChoices([60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120], s.value, (n) => `${n}°`) : null) },
+  { group: 'Graphics', label: 'Quality preset', match: (s) => (normKey(s.key) === 'unitygraphicsquality' && /^\d+$/.test(s.value)
+    ? ['Very low', 'Low', 'Medium', 'High', 'Very high', 'Ultra'].map((l, i) => [String(i), l]) : null) },
+  ...UE_GROUPS.map(([key, label]) => ({ group: 'Graphics', label, match: (s) => (s.key.toLowerCase() === `sg.${key.toLowerCase()}` && /^[0-4]$/.test(s.value) ? SG_LEVELS.map((l, i) => [String(i), l]) : null) })),
+  { group: 'Graphics', label: 'Anisotropic filtering', match: (s) => (/^(anisotropicfiltering|anisotropy|maxanisotropy|anisotropiclevel)$/.test(normKey(s.key)) && ['0', '1', '2', '4', '8', '16'].includes(s.value)
+    ? [[s.value === '0' ? '0' : '1', 'Off'], ['2', '2x'], ['4', '4x'], ['8', '8x'], ['16', '16x']] : null) },
+  ...EFFECTS.map(([pat, label]) => ({ group: 'Effects', label, match: (s) => (new RegExp(`^(enable|use)?(${pat})(enabled|active|on)?$`).test(normKey(s.key)) ? boolChoices(s.value) : null) })),
+];
+
+function menuRows() {
+  const rows = [];
+  for (const m of MENU) {
+    let hit = null;
+    perf.data.files.some((f, fi) => f.settings.some((s, ri) => {
+      if (SKIP_MENU.test(s.key)) return false;
+      const opts = m.match(s, f);
+      if (opts) hit = { ...m, fi, ri, opts };
+      return !!opts;
+    }));
+    if (hit) rows.push(hit);
+  }
+  return rows;
+}
+function menuRowHtml({ label, fi, ri, opts }) {
+  const v = curVal(fi, ri);
+  const list = opts.some(([x]) => x === v) ? opts : [[v, `Current (${v})`], ...opts];
+  return `<div class="set-row ${perf.pending[pkey(fi, ri)] !== undefined ? 'changed' : ''}"><div class="set-label"><div>${esc(label)}</div></div>
+    <select class="field slim" id="pf-m-${fi}-${ri}" data-pf="${fi}" data-pr="${ri}">${list.map(([x, l]) => `<option value="${esc(x)}" ${x === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
 }
 // Choose a control that fits the setting.
 function controlFor(f, s) {
@@ -305,24 +371,19 @@ function resolutionHtml({ fi, w, h }) {
     .filter((r) => { const [a, b] = r.split('x').map(Number); return a <= nw && b <= nh; });
   const opts = [...new Set([cur, `${nw}x${nh}`, ...list])].sort((a, b) => Number(b.split('x')[0]) - Number(a.split('x')[0]) || Number(b.split('x')[1]) - Number(a.split('x')[1]));
   const changed = perf.pending[pkey(fi, w)] !== undefined || perf.pending[pkey(fi, h)] !== undefined;
-  return `<div class="set-row ${changed ? 'changed' : ''}"><div class="set-label"><div>Resolution</div><div class="set-key">${esc(perf.data.files[fi].settings[w].key)} × ${esc(perf.data.files[fi].settings[h].key)}</div></div>
+  return `<div class="set-row ${changed ? 'changed' : ''}"><div class="set-label"><div>Resolution</div></div>
     <select class="field slim" id="pf-res-${fi}" data-res="${fi}:${w}:${h}">${opts.map((r) => `<option value="${r}" ${r === cur ? 'selected' : ''}>${r.replace('x', ' × ')}${r === `${nw}x${nh}` ? ' (your screen)' : ''}</option>`).join('')}</select></div>`;
 }
 
-function quickHtml() {
-  const res = resolutionRows();
-  const used = new Set(res.flatMap(({ fi, w, h }) => [pkey(fi, w), pkey(fi, h)]));
-  const seen = new Set();
-  const rows = [];
-  perf.data.files.forEach((f, fi) => f.settings.forEach((s, ri) => {
-    if (rows.length >= 24 || used.has(pkey(fi, ri)) || SKIP_QUICK.test(s.key) || !QUICK_RE.test(s.key) || s.value.length > 40) return;
-    const id = s.key.toLowerCase();
-    if (seen.has(id)) return;
-    seen.add(id);
-    rows.push(rowHtml(fi, ri, prettyKey(s.key), perf.data.files.length > 1 ? `${s.key} · ${f.display.split('\\').pop()}` : s.key, 'q'));
-  }));
-  if (!res.length && !rows.length) return '';
-  return `<div class="section"><h2>Quick settings</h2><div class="panel set-list">${res.slice(0, 1).map(resolutionHtml).join('')}${rows.join('')}</div></div>`;
+function menuHtml() {
+  const res = resolutionRows()[0];
+  const rows = menuRows();
+  if (!res && !rows.length) return '';
+  return ['Display', 'Graphics', 'Effects'].map((group) => {
+    const items = rows.filter((r) => r.group === group).map(menuRowHtml);
+    if (group === 'Display' && res) items.unshift(resolutionHtml(res));
+    return items.length ? `<div class="section"><h2>${group}</h2><div class="panel set-list">${items.join('')}</div></div>` : '';
+  }).join('');
 }
 
 function allHtml() {
@@ -358,35 +419,50 @@ function loadPerf(id) {
   api.readConfig(id).then((r) => { if (perf.id === id) { perf.data = r; perf.loading = false; route(); } });
 }
 
-function perfPage(g) {
+// mode 'menu' = Performance tab (in-game options as dropdowns), 'raw' = Experimental tab (every setting).
+function perfPage(g, mode) {
   // Fresh read each time the tab is opened (the game may have changed its files), unless edits are waiting.
   if (perf.id !== g.id || (perf.stale && !Object.keys(perf.pending).length)) loadPerf(g.id);
   perf.stale = false;
-  const args = `<div class="section"><h2>Launch options</h2><div class="panel">
-    <div class="muted" style="font-size:13px;margin-bottom:10px">Extra options Nook adds when it starts the game, like <code>-windowed</code> or <code>-dx11</code>. They only work if the game supports them.</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="perf-args" class="field" spellcheck="false" placeholder="No launch options" value="${esc(g.launchArgs || '')}">
-    <button class="btn" data-act="saveArgs" data-id="${g.id}">Save</button></div></div></div>`;
-  let body;
-  if (perf.loading || !perf.data) body = '<div class="panel muted"><span class="spinner"></span>Looking for this game’s settings files…</div>';
-  else if (!perf.data.ok) body = `<div class="panel muted">${esc(perf.data.error || 'Could not read settings.')}</div>`;
-  else if (!perf.data.files.length) {
-    body = `<div class="panel"><div style="font-weight:600">No settings file found</div>
-      <div class="muted" style="font-size:13px;margin:6px 0 12px">Some games only create one after you start them once and change a setting in their own menu. You can also point Nook at the file yourself.</div>
-      <div style="display:flex;gap:8px"><button class="btn" data-act="cfgAdd" data-id="${g.id}">Choose a settings file</button><button class="btn" data-act="cfgReload" data-id="${g.id}">Check again</button></div></div>`;
-  } else {
-    body = `${quickHtml()}
-      <div class="section"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap">
-        <h2 style="margin:0">All settings</h2>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="perf-q" class="field slim" style="min-width:240px" placeholder="Search settings" value="${esc(perf.q)}">
-        <button class="btn" data-act="cfgAdd" data-id="${g.id}">Add a file</button><button class="btn" data-act="cfgReload" data-id="${g.id}">Reload</button></div></div>
-        <div id="perf-all">${allHtml()}</div></div>`;
+  const running = g.running ? '<div class="panel warn">The game is running. Close it before saving: games often rewrite their settings when they exit.</div>' : '';
+  const wrap = (inner) => `<div class="page" style="padding-top:22px">${running}${inner}<div id="perf-bar">${barHtml(g)}</div></div>`;
+  if (perf.loading || !perf.data) return wrap('<div class="panel muted"><span class="spinner"></span>Looking for this game’s settings…</div>');
+  if (!perf.data.ok) return wrap(`<div class="panel muted">${esc(perf.data.error || 'Could not read settings.')}</div>`);
+  const files = perf.data.files;
+  const backups = files.filter((f) => f.hasBackup).length;
+
+  if (mode === 'menu') {
+    const menu = files.length ? menuHtml() : '';
+    const none = `<div class="panel"><div style="font-weight:600">${files.length ? 'No recognized options for this game' : 'No settings found yet'}</div>
+      <div class="muted" style="font-size:13px;margin:6px 0 0">${files.length
+        ? 'Nook found this game’s settings files but couldn’t match them to menu options. You can still change them in the Experimental tab.'
+        : 'Some games only create their settings after you start them once and change something in their own menu. Play it once, then come back.'}</div></div>`;
+    const args = `<div class="section"><h2>Launch options</h2><div class="panel">
+      <div class="muted" style="font-size:13px;margin-bottom:10px">Extra options Nook adds when it starts the game, like <code>-windowed</code> or <code>-dx11</code>. They only work if the game supports them.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="perf-args" class="field" spellcheck="false" placeholder="No launch options" value="${esc(g.launchArgs || '')}">
+      <button class="btn" data-act="saveArgs" data-id="${g.id}">Save</button></div></div></div>`;
+    const head = `<div class="page-head" style="margin-bottom:18px;align-items:center"><div class="muted" style="font-size:13px;max-width:720px">The same options as in the game’s own menu. Changes take effect the next time you start the game.</div>
+      ${backups ? `<button class="btn" data-act="cfgRestoreAll" data-id="${g.id}">Restore original settings</button>` : ''}</div>`;
+    return wrap(head + (menu || none) + args);
   }
-  const intro = perf.data?.files?.length ? `<div class="muted" style="font-size:13px;margin-bottom:18px">Settings are read from the game’s own files${perf.data.engine ? ` (${esc(perf.data.engine)})` : ''}. Change them here before you play. Nook keeps a copy of the original the first time it changes a file, so you can always go back.</div>` : '';
-  return `<div class="page" style="padding-top:22px">
-    ${g.running ? '<div class="panel warn">The game is running. Close it before saving: games often rewrite their settings when they exit.</div>' : ''}
-    ${intro}${body}${args}
-    <div id="perf-bar">${barHtml(g)}</div>
-  </div>`;
+
+  // Experimental: every setting, behind a warning.
+  const warn = `<div class="panel warn"><div style="font-weight:600;margin-bottom:4px">Experimental: for advanced users</div>
+    These are the game’s raw settings. Wrong values can make the game crash, refuse to start, or reset its settings. Nook keeps a backup of each file before the first change, so you can always restore the original.</div>`;
+  if (!localStorage.getItem('nook.expOk')) {
+    return wrap(`${warn}<button class="btn primary" data-act="expOk">I understand, show all settings</button>`);
+  }
+  if (!files.length) {
+    return wrap(`${warn}<div class="panel"><div style="font-weight:600">No settings file found</div>
+      <div class="muted" style="font-size:13px;margin:6px 0 12px">Some games only create one after you start them once. You can also point Nook at the file yourself.</div>
+      <div style="display:flex;gap:8px"><button class="btn" data-act="cfgAdd" data-id="${g.id}">Choose a settings file</button><button class="btn" data-act="cfgReload" data-id="${g.id}">Check again</button></div></div>`);
+  }
+  return wrap(`${warn}
+    <div class="section"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap">
+      <h2 style="margin:0">All settings${perf.data.engine ? ` <span class="muted" style="font-weight:400">${esc(perf.data.engine)}</span>` : ''}</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="perf-q" class="field slim" style="min-width:240px" placeholder="Search settings" value="${esc(perf.q)}">
+      <button class="btn" data-act="cfgAdd" data-id="${g.id}">Add a file</button><button class="btn" data-act="cfgReload" data-id="${g.id}">Reload</button></div></div>
+      <div id="perf-all">${allHtml()}</div></div>`);
 }
 
 function setPending(fi, ri, value) {
@@ -625,6 +701,17 @@ document.addEventListener('click', async (e) => {
       if (!r.ok) { toast(r.error || 'Could not restore'); break; }
       perf = { ...perf, data: r, pending: {} }; route(); toast('Original settings restored'); break;
     }
+    case 'expOk': localStorage.setItem('nook.expOk', '1'); route(); break;
+    case 'cfgRestoreAll': {
+      if (!confirm('Put back the original settings for this game? Every change made with Nook will be undone.')) break;
+      let r = null;
+      for (const f of perf.data.files.filter((x) => x.hasBackup)) {
+        r = await api.restoreConfig(perf.id, f.id);
+        if (!r.ok) { toast(r.error || 'Could not restore'); break; }
+      }
+      if (r?.ok) { perf = { ...perf, data: r, pending: {} }; route(); toast('Original settings restored'); }
+      break;
+    }
     case 'saveArgs': apply(await api.setLaunchArgs(id, $('#perf-args').value)); toast('Launch options saved'); break;
     case 'refreshAch': apply(await api.refreshAch(id)); toast('Checked for new unlocks'); break;
     case 'saveKey': {
@@ -676,7 +763,7 @@ function apply(state) {
   if (onPerfTab() && document.activeElement && $('#view').contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) { renderList(); refreshPerfBits(); return; }
   route();
 }
-const onPerfTab = () => /^#game\/[^/]+\/performance$/.test(location.hash);
+const onPerfTab = () => /^#game\/[^/]+\/(performance|experimental)$/.test(location.hash);
 api.onState(apply);
 api.getState().then(apply);
 // Keep the live playtime ticking while a game runs.
