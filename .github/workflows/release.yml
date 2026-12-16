@@ -72,3 +72,12 @@ jobs:
           else
             gh release create "$tag" $files --title "Nook $v" --generate-notes --latest
           fi
+
+      # Announce the new version in Discord (#updates). Needs the DISCORD_WEBHOOK_UPDATES secret;
+      # without it this step does nothing.
+      - name: Announce in Discord
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_UPDATES }}
+        run: node .github/scripts/discord.mjs release "$GITHUB_REF_NAME"

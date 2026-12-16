@@ -1,0 +1,25 @@
+# Posts new bug reports and ideas to Discord (#bug-reports), and says when they're fixed.
+# Needs the DISCORD_WEBHOOK_BUGS secret; without it the job does nothing.
+name: Discord
+
+on:
+  issues:
+    types: [opened, closed, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Post to Discord
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_BUGS }}
+        run: node .github/scripts/discord.mjs issue "$GITHUB_EVENT_PATH"
