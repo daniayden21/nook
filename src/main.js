@@ -8,6 +8,7 @@ const updater = require('./updater');
 const ach = require('./achievements');
 const overlay = require('./overlay');
 const gameconfig = require('./gameconfig');
+const { Mods } = require('./mods');
 
 // The unlock pop-up plays a short chime without any click first.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -42,7 +43,7 @@ function saveNow() {
 
 function publicState() {
   const games = Object.values(state.games)
-    .map((g) => ({ ...g, installed: !g.missing, running: running.has(g.id), playingSince: running.get(g.id)?.start || null }));
+    .map(({ modDeploy, modBackup, modDirs, ...g }) => ({ ...g, mods: mods ? mods.summary(g) : [], antiCheat: mods && !g.missing ? mods.antiCheat(g.folder) : null, installed: !g.missing, running: running.has(g.id), playingSince: running.get(g.id)?.start || null }));
   const plats = platforms.list().filter((p) => p.id !== 'pc').map((p) => ({
     id: p.id, name: p.name, status: p.status,
     emulators: (p.emulators || []).map((e) => e.name), extensions: p.romExtensions || [],
@@ -400,7 +401,46 @@ ipcMain.handle('rescan', () => { rescan(); return publicState(); });
 ipcMain.handle('refetch', (_e, id) => { const g = state.games[id]; if (g) { g.metaStatus = 'pending'; queueMeta(id); } return publicState(); });
 ipcMain.handle('setTheme', (_e, theme) => { state.settings.theme = theme; save(); return publicState(); });
 ipcMain.handle('launch', (_e, id) => (state.games[id]?.missing ? { ok: false, error: 'This game is not installed.' } : launch(id)));
-ipcMain.handle('forgetGame', (_e, id) => { const g = state.games[id]; if (g?.missing) { delete state.games[id]; save(); } return publicState(); });
+ipcMain.handle('forgetGame', (_e, id) => { const g = state.games[id]; if (g?.missing) { delete state.games[id]; mods.forgetGame(id); save(); } return publicState(); });
+
+// ---------- mods ----------
+// Mods can't change while the game runs: it has the files open, and some games rewrite them on exit.
+let mods = null;
+const modGuard = (id) => {
+  const g = state.games[id];
+  if (!g || g.missing) return 'This game isn’t installed.';
+  if (running.has(id)) return 'Close the game first, then change its mods.';
+  return null;
+};
+const modCall = async (id, fn) => {
+  const err = modGuard(id);
+  if (err) return { ok: false, error: err, state: publicState() };
+  try { const r = await fn(); push(); return { ok: true, ...(r || {}), state: publicState() }; }
+  catch (e) { push(); return { ok: false, error: String(e.message || e), state: publicState() }; }
+};
+ipcMain.handle('modsPick', async (_e, id, folder) => {
+  const g = state.games[id];
+  if (!g) return { ok: false };
+  const r = await dialog.showOpenDialog(win, folder
+    ? { title: `Choose a mod folder for ${g.name}`, properties: ['openDirectory'] }
+    : { title: `Choose a mod for ${g.name}`, filters: [{ name: 'Mods', extensions: ['zip', '7z', 'rar'] }], properties: ['openFile'] });
+  if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
+  return modCall(id, async () => ({ preview: await mods.prepare(id, r.filePaths[0]) }));
+});
+ipcMain.handle('modsPrepare', (_e, id, source) => modCall(id, async () => ({ preview: await mods.prepare(id, String(source)) })));
+ipcMain.handle('modsRetarget', async (_e, id, token) => {
+  const g = state.games[id];
+  if (!g) return { ok: false };
+  const r = await dialog.showOpenDialog(win, { title: 'Install the mod into this folder', defaultPath: g.folder, properties: ['openDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
+  try { return { ok: true, preview: mods.retarget(token, r.filePaths[0]) }; } catch (e) { return { ok: false, error: String(e.message || e) }; }
+});
+ipcMain.handle('modsCancel', async (_e, token) => { await mods.cancel(token); return { ok: true }; });
+ipcMain.handle('modsInstall', (_e, id, token, name) => modCall(id, () => mods.install(token, name)));
+ipcMain.handle('modsToggle', (_e, id, modId, on) => modCall(id, () => mods.setEnabled(id, modId, !!on)));
+ipcMain.handle('modsRemove', (_e, id, modId) => modCall(id, () => mods.remove(id, modId)));
+ipcMain.handle('modsVanilla', (_e, id) => modCall(id, () => mods.restoreVanilla(id)));
+ipcMain.handle('modsOpenStore', (_e, id) => { const d = mods.dir(id); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
 ipcMain.handle('openFolder', (_e, id) => { const g = state.games[id]; if (g) shell.openPath(g.folder); });
 ipcMain.handle('setMatch', async (_e, id, query) => {
   const g = state.games[id];
@@ -536,6 +576,7 @@ ipcMain.handle('pickExe', async (_e, id) => {
 
 app.whenReady().then(() => {
   load();
+  mods = new Mods({ userData: app.getPath('userData'), getGame: (id) => state.games[id], save });
   if (process.env.NOOK_SEED_FOLDER && !state.settings.folders.includes(process.env.NOOK_SEED_FOLDER)) {
     state.settings.folders.push(process.env.NOOK_SEED_FOLDER);
   }

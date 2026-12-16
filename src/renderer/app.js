@@ -228,11 +228,12 @@ function gamePage(g, tab) {
     </div>
   </div>
   ${g.installed === false ? '' : `<div class="game-tabs">
-    <button class="${tab !== 'performance' && tab !== 'experimental' ? 'on' : ''}" data-go="game/${g.id}">Overview</button>
+    <button class="${!['performance', 'experimental', 'mods'].includes(tab) ? 'on' : ''}" data-go="game/${g.id}">Overview</button>
     <button class="${tab === 'performance' ? 'on' : ''}" data-go="game/${g.id}/performance">Performance</button>
+    <button class="${tab === 'mods' ? 'on' : ''}" data-go="game/${g.id}/mods">Mods${g.mods?.length ? `<span class="tab-count">${g.mods.filter((m) => m.enabled).length}/${g.mods.length}</span>` : ''}</button>
     <button class="${tab === 'experimental' ? 'on' : ''}" data-go="game/${g.id}/experimental">Experimental</button>
   </div>`}
-  ${g.installed !== false && tab === 'performance' ? perfPage(g, 'menu') : g.installed !== false && tab === 'experimental' ? perfPage(g, 'raw') : `<div class="page" style="padding-top:22px">
+  ${g.installed !== false && tab === 'mods' ? modsPage(g) : g.installed !== false && tab === 'performance' ? perfPage(g, 'menu') : g.installed !== false && tab === 'experimental' ? perfPage(g, 'raw') : `<div class="page" style="padding-top:22px">
     ${g.installed === false ? `<div class="panel muted">This game isn't installed right now. Your playtime and achievements are saved. Install it again in one of your game folders and Nook brings it back, with everything still here.</div>` : ''}
     ${status && g.installed !== false ? `<div class="panel muted">${status}</div>` : ''}
     <div class="stats">
@@ -699,6 +700,86 @@ function emuCard(p) {
   </div>`;
 }
 
+// ---------- Mods tab ----------
+const fmtSize = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
+const MOD_KIND = { pak: 'Unreal .pak', files: 'Files' };
+function modsPage(g) {
+  const list = g.mods || [];
+  const on = list.filter((m) => m.enabled).length;
+  const lock = g.running ? 'disabled' : '';
+  return `<div class="page mods-page" style="padding-top:22px" data-drop="${g.id}">
+    ${g.antiCheat ? `<div class="panel warn"><b>This game uses ${esc(g.antiCheat)}.</b> Mods in online games with anti-cheat can get your account banned. Only use mods the game allows, or play offline.</div>` : ''}
+    ${g.running ? '<div class="panel warn">The game is running. Close it to install or change mods: it keeps its files open while it runs.</div>' : ''}
+    <div class="mods-head">
+      <div>
+        <div class="eyebrow">Mods</div>
+        <div class="muted">${list.length ? `${on} of ${list.length} turned on. Turning a mod off puts the game's own files back.` : 'Install mods by dropping them here. Nothing is changed until you confirm.'}</div>
+      </div>
+      <div class="mods-actions">
+        <button class="btn primary" data-act="modAddFile" data-id="${g.id}" ${lock}>Add mod…</button>
+        <button class="btn" data-act="modAddFolder" data-id="${g.id}" ${lock}>Add folder…</button>
+        ${on ? `<button class="btn" data-act="modVanilla" data-id="${g.id}" ${lock}>Restore vanilla</button>` : ''}
+      </div>
+    </div>
+    <div class="drop-zone ${list.length ? 'slim' : ''}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+      <div><b>Drop a .zip, .7z or .rar here</b>, or a mod folder.<br><span class="muted">Unreal Engine .pak mods go to <code>Content\\Paks\\~mods</code> by themselves. For everything else you see where the files go before anything is copied.</span></div>
+    </div>
+    ${list.length ? `<div class="mod-list">${list.map((m, i) => `<div class="mod ${m.enabled ? 'on' : ''}" style="--i:${i}">
+      <label class="switch" title="${m.enabled ? 'Turn off' : 'Turn on'}"><input type="checkbox" data-act="modToggle" data-id="${g.id}" data-mod="${m.id}" ${m.enabled ? 'checked' : ''} ${lock}><i></i></label>
+      <div class="mod-main">
+        <div class="mod-name">${esc(m.name)}</div>
+        <div class="mod-meta"><span class="kind">${MOD_KIND[m.kind] || 'Files'}</span>${m.count} file${m.count === 1 ? '' : 's'} · ${fmtSize(m.size)} · into <code>${esc(m.target || 'game folder')}</code> · added ${fmtAgo(m.addedAt)}</div>
+        ${m.overridden ? `<div class="mod-warn">${m.overridden} file${m.overridden === 1 ? ' is' : 's are'} replaced by ${esc(m.overriddenBy.join(', '))} (turned on later). Turn that off to use this mod's version.</div>` : ''}
+      </div>
+      <button class="btn" data-act="modRemove" data-id="${g.id}" data-mod="${m.id}" ${lock}>Remove</button>
+    </div>`).join('')}</div>` : ''}
+    <div class="mods-foot muted">Mods are kept in Nook's own folder, so turning one off never deletes it. <a href="#" data-act="modOpenStore" data-id="${g.id}">Open mods folder</a> · <a href="https://github.com/daniayden21/nook/blob/main/docs/MODS.md" target="_blank">How mods work in Nook</a></div>
+  </div>`;
+}
+const modUI = { gid: null, pv: null };
+function modBusy(text) {
+  $('#modal-root').innerHTML = `<div class="modal-back"><div class="modal keep" style="width:min(420px,92vw)"><div style="display:flex;gap:12px;align-items:center"><span class="spinner"></span><span>${esc(text)}</span></div></div></div>`;
+}
+function modResult(r, okMsg) {
+  if (r?.state) apply(r.state);
+  if (r?.canceled) return false;
+  if (!r?.ok) { $('#modal-root').innerHTML = ''; if (r?.error) toast(r.error); return false; }
+  if (r.problems?.length) toast(`Done, but ${r.problems.length} file${r.problems.length === 1 ? '' : 's'} couldn't be changed (in use or read-only?)`);
+  else if (okMsg) toast(okMsg);
+  return true;
+}
+async function modPrepare(gid, promise) {
+  modUI.gid = gid;
+  modBusy('Opening the mod…');
+  const r = await promise;
+  if (!modResult(r)) { $('#modal-root').innerHTML = ''; return; }
+  modShowPreview(r.preview);
+}
+function modShowPreview(pv) {
+  modUI.pv = pv;
+  const where = pv.kind === 'pak'
+    ? `<div class="pv-where good"><b>Unreal Engine .pak mod.</b> The files go to <code>${esc(pv.target)}</code>, where the game loads mods from.</div>`
+    : pv.matched
+      ? `<div class="pv-where good"><b>Matches the game's folders.</b> Files go into the game folder${pv.target ? ` → <code>${esc(pv.target)}</code>` : ''}, keeping the mod's own folders.</div>`
+      : `<div class="pv-where warn"><b>Check where this goes.</b> Nook couldn't match this mod's folders to the game, so it suggests ${pv.target ? `<code>${esc(pv.target)}</code>` : 'the game folder'}. If the mod's instructions say another folder (for example next to the .exe), choose it below.</div>`;
+  const shown = pv.files.slice(0, 12);
+  $('#modal-root').innerHTML = `<div class="modal-back"><div class="modal keep mod-preview">
+    <div class="eyebrow">Install mod</div>
+    <input id="mod-name" value="${esc(pv.name)}" aria-label="Mod name">
+    <div class="muted" style="margin:-4px 0 12px">From ${esc(pv.source)} · ${pv.files.length} file${pv.files.length === 1 ? '' : 's'} · ${fmtSize(pv.size)}</div>
+    ${where}
+    <div class="pv-files mono">${shown.map((f) => `<div>${esc(f)}</div>`).join('')}${pv.files.length > shown.length ? `<div class="muted">…and ${pv.files.length - shown.length} more</div>` : ''}${pv.files.length ? '' : '<div class="muted">No files to install.</div>'}</div>
+    ${pv.replaces ? `<div class="pv-note">Replaces <b>${pv.replaces}</b> of the game's own file${pv.replaces === 1 ? '' : 's'}. Nook keeps a copy and puts ${pv.replaces === 1 ? 'it' : 'them'} back when you turn the mod off.</div>` : ''}
+    ${pv.conflicts.length ? `<div class="pv-note warn">Also changed by ${pv.conflicts.map((c) => `<b>${esc(c.name)}</b> (${c.count} file${c.count === 1 ? '' : 's'})`).join(', ')}. This mod will win while both are on.</div>` : ''}
+    ${pv.skipped.length ? `<div class="pv-note muted">Left out: ${pv.skipped.slice(0, 4).map((f) => `<code>${esc(f)}</code>`).join(', ')}${pv.skipped.length > 4 ? ` and ${pv.skipped.length - 4} more` : ''} (readmes and files that aren't part of the game).</div>` : ''}
+    <div class="modal-actions">
+      <button class="btn" data-act="modRetarget" style="margin-right:auto">Choose another folder…</button>
+      <button class="btn" data-act="modCancel">Cancel</button>
+      <button class="btn primary" data-act="modInstall" ${pv.files.length ? '' : 'disabled'}>Install and turn on</button>
+    </div></div></div>`;
+}
+
 function fixModal(g) {
   $('#modal-root').innerHTML = `<div class="modal-back" data-act="closeModal"><div class="modal">
     <h2>Fix match for “${esc(g.folderName)}”</h2>
@@ -738,6 +819,24 @@ document.addEventListener('click', async (e) => {
     case 'tourFolder': apply(await api.addFolder()); tourStep(tour.i + (S.settings.folders?.length ? 1 : 0)); break;
     case 'showTour': startTour(); break;
     case 'showNews': showNews(S.version, true); break;
+    case 'modAddFile': modPrepare(id, api.modsPick(id, false)); break;
+    case 'modAddFolder': modPrepare(id, api.modsPick(id, true)); break;
+    case 'modRetarget': { const r = await api.modsRetarget(modUI.gid, modUI.pv.token); if (r.ok) modShowPreview(r.preview); else if (r.error) toast(r.error); break; }
+    case 'modCancel': api.modsCancel(modUI.pv?.token); modUI.pv = null; $('#modal-root').innerHTML = ''; break;
+    case 'modInstall': {
+      const name = $('#mod-name')?.value, token = modUI.pv.token;
+      modUI.pv = null;
+      modBusy('Installing…');
+      if (modResult(await api.modsInstall(modUI.gid, token, name), `${name || 'Mod'} installed and turned on`)) $('#modal-root').innerHTML = '';
+      break;
+    }
+    case 'modVanilla': modResult(await api.modsVanilla(id), 'All mods turned off. The game is back to its own files.'); break;
+    case 'modOpenStore': e.preventDefault(); api.modsOpenStore(id); break;
+    case 'modRemove': {
+      if (!a.dataset.sure) { a.dataset.sure = '1'; a.textContent = 'Click again'; setTimeout(() => { if (a.isConnected) { delete a.dataset.sure; a.textContent = 'Remove'; } }, 4000); break; }
+      modResult(await api.modsRemove(id, a.dataset.mod), 'Mod removed');
+      break;
+    }
     case 'forget': {
       if (!a.dataset.sure) { a.dataset.sure = '1'; a.textContent = 'Click again to remove'; setTimeout(() => { if (a.isConnected) { delete a.dataset.sure; a.textContent = 'Remove from library'; } }, 4000); break; }
       apply(await api.forgetGame(id)); location.hash = 'library'; toast('Removed from your library'); break;
@@ -803,9 +902,35 @@ document.addEventListener('change', async (e) => {
   if (act === 'ovEnabled') apply(await api.setOverlay({ enabled: e.target.checked }));
   if (act === 'ovSound') apply(await api.setOverlay({ sound: e.target.checked }));
   if (act === 'ovPos') apply(await api.setOverlay({ position: e.target.value }));
+  if (act === 'modToggle') {
+    e.target.disabled = true;
+    modResult(await api.modsToggle(e.target.dataset.id, e.target.dataset.mod, e.target.checked));
+  }
+});
+
+// Drag & drop mods onto a game's Mods tab. Everywhere else, dropping does nothing
+// (otherwise Electron would open the file as a page).
+const dropTarget = () => $('[data-drop]');
+document.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  const t = dropTarget();
+  e.dataTransfer.dropEffect = t && !byId(t.dataset.drop)?.running ? 'copy' : 'none';
+  t?.classList.add('dragging');
+});
+document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) dropTarget()?.classList.remove('dragging'); });
+document.addEventListener('drop', (e) => {
+  e.preventDefault();
+  const t = dropTarget();
+  t?.classList.remove('dragging');
+  if (!t) return;
+  const file = e.dataTransfer.files?.[0];
+  const p = file && api.pathForFile(file);
+  if (!p) return;
+  if (e.dataTransfer.files.length > 1) toast('One mod at a time: installing the first one');
+  modPrepare(t.dataset.drop, api.modsPrepare(t.dataset.drop, p));
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { if ($('.modal.tour')) endTour(); else $('#modal-root').innerHTML = ''; }
+  if (e.key === 'Escape') { if ($('.modal.tour')) endTour(); else if ($('.mod-preview')) $('[data-act="modCancel"]').click(); else $('#modal-root').innerHTML = ''; }
   if (e.key === 'Enter' && e.target.id === 'match-input') $('[data-act="applyMatch"]').click();
 });
 
@@ -842,6 +967,8 @@ const TOUR = [
     text: 'Each game shows its full achievement list. Unlock one while playing and a pop-up appears in the corner. Works with Goldberg / GSE, CODEX, RUNE, EMPRESS, OnlineFix and more.' },
   { icon: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>', title: 'Tune before you play',
     text: 'Open a game and go to <b>Performance</b> to change resolution, display mode, FPS limit and quality, the same options as the game\'s own menu, without starting it.' },
+  { icon: '<path d="M12 3 3 8l9 5 9-5-9-5z"/><path d="m3 13 9 5 9-5"/>', title: 'Mods with an off switch',
+    text: 'The <b>Mods</b> tab on a game installs mods by drag & drop. You see where every file goes before anything is copied, can turn each mod on and off, and <b>Restore vanilla</b> puts the game back exactly as it was.' },
   { icon: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>', title: 'That\'s it',
     text: 'Nook updates itself and shows what\'s new after each update. Found a bug or have an idea? <b>Settings → About</b> has links to report it. Have fun!' },
 ];

@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('nook', {
   getState: () => ipcRenderer.invoke('getState'),
@@ -28,5 +28,16 @@ contextBridge.exposeInMainWorld('nook', {
   showConfigFile: (id, fileId) => ipcRenderer.invoke('showConfigFile', id, fileId),
   addConfigFile: (id) => ipcRenderer.invoke('addConfigFile', id),
   setLaunchArgs: (id, args) => ipcRenderer.invoke('setLaunchArgs', id, args),
+  modsPick: (id, folder) => ipcRenderer.invoke('modsPick', id, folder),
+  modsPrepare: (id, source) => ipcRenderer.invoke('modsPrepare', id, source),
+  modsRetarget: (id, token) => ipcRenderer.invoke('modsRetarget', id, token),
+  modsCancel: (token) => ipcRenderer.invoke('modsCancel', token),
+  modsInstall: (id, token, name) => ipcRenderer.invoke('modsInstall', id, token, name),
+  modsToggle: (id, modId, on) => ipcRenderer.invoke('modsToggle', id, modId, on),
+  modsRemove: (id, modId) => ipcRenderer.invoke('modsRemove', id, modId),
+  modsVanilla: (id) => ipcRenderer.invoke('modsVanilla', id),
+  modsOpenStore: (id) => ipcRenderer.invoke('modsOpenStore', id),
+  // Dropped files: Electron no longer exposes file.path, so ask for it here.
+  pathForFile: (file) => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
   onState: (cb) => ipcRenderer.on('state', (_e, s) => cb(s)),
 });

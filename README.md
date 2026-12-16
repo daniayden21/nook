@@ -46,6 +46,7 @@ No account, nothing to sign into, and your library never leaves your PC.
 - **Fills in the details.** Cover art, banner, description, screenshots, developer, release date and genres come from the public Steam store. A `steam_appid.txt` or an emulator config with an App ID (`steam_emu.ini`, `ColdClientLoader.ini`, `cream_api.ini`...) gives an exact match.
 - **Tracks real playtime.** A session runs from the moment Nook starts the game until the game is closed, and the time counts up live while you play. Games with their own launcher, and games that run as administrator, are measured correctly. If Nook is closed or crashes mid-game, it picks the session back up when it reopens.
 - **Change game settings before you play.** Each game page has a **Performance** tab with the options from the game's own menu (resolution, display mode, V-Sync, frame rate limit, graphics quality, effects) as simple dropdowns, so you can change them without starting the game. An **Experimental** tab gives full access to every raw setting. Nook keeps a backup of the original and can restore it with one click. You can also add launch options such as `-windowed` or `-dx11`.
+- **Mods.** Drop a `.zip`, `.7z` or `.rar` on a game's **Mods** tab, check where the files go, and install. Turn mods on and off with a switch, see conflicts, and put the game back to normal with **Restore vanilla**. Unreal Engine `.pak` mods go to the right folder by themselves. See [Mods](#mods).
 - **Achievements.** Each game's full achievement list with icons and rarity, which ones you've unlocked and when, and a pop-up the moment you unlock one while playing. See [Achievements](#achievements).
 - **Five themes:** Midnight (purple), Graphite, Abyss, Ember and Paper, with a smooth, modern interface.
 - **Updates itself.** New versions download in the background and install when you restart Nook. Your library and playtime are kept.
@@ -60,6 +61,8 @@ Nook does not include or download any games. It only organises and launches what
 | <img src="docs/screenshots/library.png" alt="Library"> | <img src="docs/screenshots/game.png" alt="Game page"> |
 | **Performance tab** | **Settings** |
 | <img src="docs/screenshots/performance.png" alt="Performance tab with in-game options as dropdowns"> | <img src="docs/screenshots/settings.png" alt="Settings with themes and achievements"> |
+| **Mods tab** | **Installing a mod** |
+| <img src="docs/screenshots/mods.png" alt="Mods tab with on/off switches"> | <img src="docs/screenshots/mods-install.png" alt="Install preview showing where files go"> |
 
 The achievement pop-up, as it appears over a game:
 
@@ -67,7 +70,7 @@ The achievement pop-up, as it appears over a game:
 
 ## Roadmap
 
-- **0.6: Mod manager.** Turn mods on and off per game, install by drag & drop, profiles, conflict warnings, one-click "restore vanilla".
+- **0.6: Mod manager**, step by step. **0.6.0 is out:** Mods tab, drag & drop install with a preview, on/off switches, conflict warnings, restore vanilla, Unreal `.pak` mods. Next: automatic placement (0.6.1), mod loaders and game recipes like Cyberpunk 2077 (0.6.2), FOMOD and profiles (0.6.3), then Thunderstore and Nexus Mods.
 - **0.7: Emulation.** Nintendo Switch and PlayStation 3 games in your library, with covers, playtime and one-click play.
 - **0.8: macOS & Linux.** Native builds, Proton/Wine on Linux and Steam Deck.
 - **1.0: Stable.** Signed installer, controller mode, and more.
@@ -129,6 +132,18 @@ You can turn the pop-up and its sound off, pick its corner, and preview it in **
 
 The unlock pop-up shows on top of games running in **windowed or borderless** mode. Games in exclusive fullscreen draw over everything, so the pop-up can't appear there; the unlock is still recorded.
 
+## Mods
+
+Every installed game has a **Mods** tab.
+
+1. Drop a mod on it (`.zip`, `.7z`, `.rar` or a folder), or use **Add mod…**.
+2. Nook shows where each file will go. Unreal Engine `.pak` mods go to `Content\Paks\~mods` by themselves; other mods go into the game folder, with wrapper folders and readmes left out. If Nook can't match the mod's folders to the game, it says so, and you can pick another folder.
+3. Click **Install and turn on**.
+
+Turning a mod off removes its files and puts back any game files it replaced (Nook backs them up first). When two mods change the same file, the one turned on last wins. **Restore vanilla** turns all mods off at once. Nook only ever removes files it placed itself, and leaves files alone that a game update changed.
+
+Mods are stored in `%APPDATA%\Nook\mods`. The full guide, including what's coming next, is in [docs/MODS.md](docs/MODS.md).
+
 ## Reporting bugs
 
 Use the [bug report form](https://github.com/daniayden21/nook/issues/new/choose). For questions, use [Discussions](https://github.com/daniayden21/nook/discussions) instead. Include your Nook version (Settings → Updates) and what you did right before the problem. Screenshots help a lot.
@@ -168,6 +183,7 @@ GitHub builds the installer and publishes the release with `Nook-Setup-0.5.3.exe
 | `src/updater.js` | In-app updates from GitHub Releases |
 | `src/gameconfig.js` | Finding, reading and safely editing game settings files |
 | `src/achievements.js` | Achievement lists and reading unlocks from save files |
+| `src/mods.js` | Mod manager: unpacking, where files go, turning mods on and off, backups |
 | `src/overlay.js` | The in-game unlock pop-up window |
 | `src/renderer/` | The interface (plain HTML, CSS and JavaScript) |
 | `build/mark.svg`, `build/logo.svg` | The logo (app icon, and icon with the NOOK wordmark) |
@@ -175,3 +191,7 @@ GitHub builds the installer and publishes the release with `Nook-Setup-0.5.3.exe
 | `tools/` | Icon (`npm run icon`) and local build scripts |
 | `.github/workflows/` | Automatic release builds |
 | `ROADMAP.md` | What's coming next |
+
+## Third-party software
+
+Nook ships `7za.exe` from [7-Zip](https://www.7-zip.org/) (via [7zip-bin](https://github.com/develar/7zip-bin)) to open `.zip` and `.7z` mods. 7-Zip is licensed under the GNU LGPL. `.rar` files are opened with Windows' own `tar.exe`.

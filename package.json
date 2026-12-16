@@ -1,7 +1,7 @@
 {
   "name": "nook-launcher",
   "productName": "Nook",
-  "version": "0.5.5",
+  "version": "0.6.0",
   "description": "A calm, simple launcher for the games in your own folders.",
   "main": "src/main.js",
   "author": "daniayden21",
@@ -20,6 +20,7 @@
     "release": "node tools/release.js"
   },
   "devDependencies": {
+    "7zip-bin": "5.2.0",
     "electron": "33.2.1",
     "electron-builder": "25.1.8"
   },
@@ -55,6 +56,12 @@
         "provider": "github",
         "owner": "daniayden21",
         "repo": "nook"
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "node_modules/7zip-bin/win/x64/7za.exe",
+        "to": "7za.exe"
       }
     ]
   }
